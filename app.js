@@ -291,10 +291,24 @@ function priceMatch(home, away) {
   };
 }
 
+const FIXTURE_CACHE = "wb.fixtures.v2.";   // v2: older builds cached a seed list under another key
+const FIXTURE_TTL_MS = 10 * 60 * 1000;     // refetch after ten minutes so scores stay fresh
+function fixtureKey() { return FIXTURE_CACHE + todayKey(); }
+// drop any entry left behind by an earlier build
+(function dropOldFixtureCaches() {
+  try {
+    Object.keys(sessionStorage).filter((k) => k.startsWith("pointbet.fixtures.")).forEach((k) => sessionStorage.removeItem(k));
+  } catch {}
+})();
+
 async function loadFixtures() {
   const day = todayKey();
-  const cached = sessionStorage.getItem("pointbet.fixtures." + day);
-  if (cached) { state.fixtures = JSON.parse(cached); return; }
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(fixtureKey()) || "null");
+    if (cached && Date.now() - cached.at < FIXTURE_TTL_MS && cached.list && cached.list.length) {
+      state.fixtures = cached.list; state.fixtureSource = cached.source; return;
+    }
+  } catch {}
   let list = [];
   let source = "";
   try { list = await fromEspn(day); source = "espn"; } catch { list = []; }
@@ -313,7 +327,9 @@ async function loadFixtures() {
   state.fixtureSource = source;
   // a feed that returned something is cached for the session; the seed card is not,
   // so a flaky connection retries on the next open instead of sticking with it
-  if (source !== "seed") sessionStorage.setItem("pointbet.fixtures." + day, JSON.stringify(list));
+  if (source !== "seed") {
+    try { sessionStorage.setItem(fixtureKey(), JSON.stringify({ at: Date.now(), source, list })); } catch {}
+  }
 }
 
 /* ------------------------------------------------------------- bet slip */
@@ -921,12 +937,12 @@ document.addEventListener("click", (e) => {
   }
   if (el.dataset.action === "refresh") {
     $("#menuSheet").hidden = true;
-    sessionStorage.removeItem("pointbet.fixtures." + todayKey());
+    sessionStorage.removeItem(fixtureKey());
     loadFixtures().then(() => { settleBets(); paintView(); toast("Fixtures refreshed"); });
     return;
   }
   if (el.id === "refreshFixtures") {
-    sessionStorage.removeItem("pointbet.fixtures." + todayKey());
+    sessionStorage.removeItem(fixtureKey());
     loadFixtures().then(() => { settleBets(); paintView(); toast("Fixtures refreshed"); });
     return;
   }
