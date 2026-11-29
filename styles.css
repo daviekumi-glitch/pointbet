@@ -161,3 +161,22 @@ main{padding:10px 12px 18px;max-width:720px;margin:0 auto}
 .big{font-size:30px;font-weight:900;letter-spacing:-.5px}
 
 .odd:disabled{opacity:.45;cursor:not-allowed}
+
+/* ---- loading screen ---- */
+#splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;justify-content:space-between;
+  align-items:center;color:#fff;background:#5b27af url("splash-bg-small.jpg") center/cover no-repeat;
+  transition:opacity .45s ease,visibility .45s ease}
+#splash.ready{background-image:url("splash-bg.jpg")}
+#splash.gone{opacity:0;visibility:hidden;pointer-events:none}
+.splash-center{flex:1;display:flex;align-items:center;justify-content:center;width:100%;padding-top:34vh}
+.splash-load{font-size:clamp(26px,7.5vw,38px);font-weight:400;letter-spacing:.2px;
+  text-shadow:0 2px 18px rgba(60,20,140,.55);animation:splashPulse 1.8s ease-in-out infinite}
+.splash-bottom{width:100%;padding:0 14% calc(14vh + env(safe-area-inset-bottom));text-align:center}
+.splash-bar{height:15px;border-radius:20px;background:rgba(40,16,110,.45);
+  border:1.5px solid rgba(220,200,255,.7);overflow:hidden;box-shadow:0 0 22px rgba(190,140,255,.28)}
+.splash-bar i{display:block;height:100%;width:6%;border-radius:20px;
+  background:linear-gradient(90deg,#4a2cc2,#8a5cff 60%,#d9b8ff);
+  box-shadow:0 0 16px rgba(217,184,255,.85);transition:width .5s cubic-bezier(.3,.7,.3,1)}
+.splash-note{margin-top:14px;font-size:clamp(12px,3.6vw,15px);color:rgba(225,210,255,.82);letter-spacing:.2px}
+@keyframes splashPulse{0%,100%{opacity:1}50%{opacity:.72}}
+@media (prefers-reduced-motion:reduce){.splash-load{animation:none}.splash-bar i{transition:none}}

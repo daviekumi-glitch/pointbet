@@ -1,26 +1,43 @@
-/* Keeps the app shell available offline. Fixtures still come from the network. */
-const CACHE = "wb-shell-v2";
-const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+/* Offline shell for Wb.
+   Network first, so an update reaches people on their next open instead of sitting
+   behind an old cached copy. The cache is only the fallback when there is no signal. */
+const CACHE = "wb-shell-v3";
+const SHELL = [
+  "./", "index.html", "styles.css", "app.js", "manifest.webmanifest",
+  "icon-192.png", "icon-512.png", "splash-bg.jpg", "splash-bg-small.jpg",
+];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
+  );
 });
+
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
+
 self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  const req = e.request;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // cache: "no-cache" revalidates with the server, so the browser's own 10 minute
+    // HTTP cache cannot hand back an out of date file
+    fetch(req, { cache: "no-cache" })
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
         return res;
       })
-      .catch(() => caches.match(e.request).then((hit) => hit || caches.match("index.html")))
+      .catch(() => caches.match(req).then((hit) => hit || caches.match("index.html")))
   );
 });

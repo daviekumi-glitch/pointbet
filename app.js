@@ -950,13 +950,57 @@ document.addEventListener("change", (e) => {
 });
 
 /* ------------------------------------------------------------------ boot */
+/* ---------------------------------------------------------- loading screen */
+const SPLASH_MIN_MS = 1400;   // long enough to read, short enough not to annoy
+const SPLASH_MAX_MS = 7000;   // a slow network must never trap anyone on it
+const splash = {
+  t0: Date.now(),
+  done: false,
+  step(pct, note) {
+    const fill = document.getElementById("splashFill");
+    const label = document.getElementById("splashNote");
+    if (fill) fill.style.width = Math.min(100, pct) + "%";
+    if (label && note) label.textContent = note;
+  },
+  finish() {
+    if (splash.done) return;
+    splash.done = true;
+    const el = document.getElementById("splash");
+    if (!el) return;
+    splash.step(100, "Ready");
+    const wait = Math.max(0, SPLASH_MIN_MS - (Date.now() - splash.t0));
+    setTimeout(() => {
+      el.classList.add("gone");
+      setTimeout(() => el.remove(), 600);
+    }, wait + 250);
+  },
+};
+// a full-size background loads once the first paint is done
+(() => {
+  const img = new Image();
+  img.onload = () => document.getElementById("splash") && document.getElementById("splash").classList.add("ready");
+  img.src = "splash-bg.jpg";
+})();
+// whatever happens, the screen leaves
+setTimeout(() => splash.finish(), SPLASH_MAX_MS);
+
 async function boot() {
-  load();
-  paintBalance();
-  await loadFixtures();
-  settleBets();
-  paintView();
-  paintSlip();
-  setInterval(() => { settleBets(); }, 60000);
+  try {
+    splash.step(18, "Preparing everything for you...");
+    load();
+    paintBalance();
+    splash.step(38, "Getting today's matches...");
+    await loadFixtures();
+    splash.step(78, "Setting your odds...");
+    settleBets();
+    paintView();
+    paintSlip();
+    setInterval(() => { settleBets(); }, 60000);
+  } catch (err) {
+    console.error("boot failed", err);
+    try { paintView(); } catch {}
+  } finally {
+    splash.finish();
+  }
 }
 boot();
