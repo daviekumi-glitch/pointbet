@@ -3,7 +3,7 @@ const { JSDOM } = require("jsdom");
 const path = require("path");
 
 (async () => {
-  const dom = await JSDOM.fromURL("http://127.0.0.1:8123/index.html", {
+  const dom = await JSDOM.fromURL(process.env.WB_URL || "http://127.0.0.1:8123/index.html", {
     runScripts: "dangerously",
     resources: "usable",
     pretendToBeVisual: true,
@@ -22,6 +22,51 @@ const path = require("path");
 
   if (!doc.querySelector(".odd")) fail("no odds rendered");
   ok("fixtures and odds rendered");
+
+
+  // --- layout: icon, sportsbook cards, purple bar, bottom nav
+  if (!doc.querySelector("img.brandlogo")) fail("Wb logo missing from the top bar");
+  ok("Wb logo is in the top bar");
+  if (!doc.querySelector(".mcard .teams")) fail("sportsbook match cards missing");
+  ok("matches render as sportsbook cards");
+  if (doc.querySelectorAll(".mcard .oddsrow").length < 1) fail("no odds rows on cards");
+  const tabs = [...doc.querySelectorAll(".tabbar .tab")].map((t) => t.textContent.replace(/\d+$/, "").trim());
+  if (!["Menu", "Sports", "Betslip", "My bets", "Account"].every((n) => tabs.some((t) => t.endsWith(n)))) fail("bottom nav wrong: " + tabs.join("|"));
+  ok("bottom nav is Menu, Sports, Betslip, My bets, Account");
+  if (!doc.querySelector(".bonusbar")) fail("win bonus bar missing");
+  ok("win bonus bar shows");
+
+  // --- 1UP and 2UP toggle adds markets
+  const before1up = doc.querySelectorAll(".mcard .market").length;
+  doc.querySelector("[data-toggleup]").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  const after1up = doc.querySelectorAll(".mcard .market").length;
+  if (!(after1up > before1up)) fail("1UP and 2UP toggle added no markets");
+  ok("1UP & 2UP toggle adds markets");
+  doc.querySelector("[data-toggleup]").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+
+  // --- search filters matches
+  doc.querySelector("#searchBtn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  const box = doc.querySelector("#filterInput");
+  if (!box) fail("search box did not open");
+  const total = doc.querySelectorAll(".mcard").length;
+  box.value = "zzzzqqq";
+  box.dispatchEvent(new window.Event("input", { bubbles: true }));
+  if (doc.querySelectorAll(".mcard").length !== 0) fail("search did not filter out non-matches");
+  const box2 = doc.querySelector("#filterInput"); box2.value = "";
+  box2.dispatchEvent(new window.Event("input", { bubbles: true }));
+  if (doc.querySelectorAll(".mcard").length !== total) fail("clearing search did not restore matches");
+  ok("search filters and restores matches");
+  doc.querySelector("#searchBtn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+
+  // --- betslip badge and menu
+  doc.querySelectorAll(".odd")[0].dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  if (doc.querySelector("#slipBadge").hidden) fail("betslip badge did not show a pick");
+  ok("betslip badge counts picks");
+  doc.querySelector('[data-menu="open"]').dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  if (doc.querySelector("#menuSheet").hidden) fail("menu did not open");
+  ok("menu opens");
+  doc.querySelector('[data-menu="close"]').dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  doc.querySelector("#slipClear").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
 
   const balanceBefore = Number(doc.querySelector("#balanceValue").textContent.replace(/,/g, ""));
   if (!(balanceBefore > 0)) fail("no starting balance");

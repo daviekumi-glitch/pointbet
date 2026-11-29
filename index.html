@@ -3,30 +3,55 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#0b0f0d" />
-<title>PointBet - Football &amp; Casino</title>
+<meta name="theme-color" content="#1a1233" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Wb" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="favicon.png" />
+<link rel="apple-touch-icon" href="icon-180.png" />
+<title>Wb - Sports &amp; Casino</title>
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="dot"></span>POINTBET</div>
-  <button class="balance" id="balanceChip" title="Points balance">
-    <span id="balanceValue">0</span> <small>pts</small>
-  </button>
+  <div class="brand" aria-label="Wb">
+    <img class="brandlogo" src="icon-96.png" alt="Wb" width="38" height="38" />
+    <span class="age">18+</span>
+  </div>
+  <div class="tools">
+    <button class="iconbtn" id="searchBtn" aria-label="Search">&#128269;</button>
+    <button class="iconbtn" id="helpBtn" aria-label="Help">?</button>
+    <button class="wallet" id="balanceChip" title="Points balance">
+      <span class="wlabel">PTS</span>
+      <span id="balanceValue">0</span>
+      <span class="wplus" data-topup="1000" title="Add points">+</span>
+    </button>
+  </div>
 </header>
+
+<nav class="subnav">
+  <button class="subtab active" data-tab="football"><span class="si">&#9917;</span>SPORTS</button>
+  <button class="subtab" data-tab="live"><span class="si live-dot"></span>LIVE</button>
+  <button class="subtab" data-tab="casino"><span class="si">&#127920;</span>CASINO GAME</button>
+  <button class="subtab chev" data-menu="open" aria-label="More">&#9662;</button>
+</nav>
 
 <main id="view"></main>
 
+<div class="bonusbar" id="bonusBar">Add legs for up to a <b>1250% Win Bonus</b></div>
+
 <nav class="tabbar">
-  <button data-tab="football" class="tab active"><span>Football</span></button>
-  <button data-tab="bets" class="tab"><span>My Bets</span></button>
-  <button data-tab="casino" class="tab"><span>Casino</span></button>
-  <button data-tab="wallet" class="tab"><span>Wallet</span></button>
+  <button data-menu="open" class="tab"><span class="ti">&#9776;</span>Menu</button>
+  <button data-tab="football" class="tab active"><span class="ti">&#9917;</span>Sports</button>
+  <button data-slip="open" class="tab"><span class="ti">&#128196;</span>Betslip<em id="slipBadge" class="badge" hidden>0</em></button>
+  <button data-tab="bets" class="tab"><span class="ti">&#128203;</span>My bets</button>
+  <button data-tab="wallet" class="tab"><span class="ti">&#128100;</span>Account</button>
 </nav>
 
 <div class="sheet" id="betSlip" hidden>
   <div class="sheet-head">
-    <strong>Bet slip <span id="slipCount" class="pill">0</span></strong>
+    <strong>Betslip <span id="slipCount" class="pill">0</span></strong>
     <div class="sheet-actions">
       <button id="slipType" class="ghost">Singles</button>
       <button id="slipClear" class="ghost danger">Clear</button>
@@ -50,8 +75,26 @@
   </div>
 </div>
 
+<div class="sheet" id="menuSheet" hidden>
+  <div class="sheet-head"><strong>Menu</strong>
+    <div class="sheet-actions"><button class="ghost" data-menu="close">Close</button></div>
+  </div>
+  <div class="sheet-body menu">
+    <button data-action="refresh">Refresh today's fixtures</button>
+    <button data-topup="1000">Add 1,000 points</button>
+    <button data-tab="bets">My bets</button>
+    <button data-tab="wallet">Account, limits and breaks</button>
+    <button data-tab="casino">Casino games</button>
+    <button data-action="about">About points</button>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
-<footer class="foot">Points only. No real money is staked, won or lost.</footer>
 <script src="app.js"></script>
+<script>
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+</script>
 </body>
 </html>

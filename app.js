@@ -1,4 +1,4 @@
-/* PointBet - a points-only football and casino betting app.
+/* Wb - a points-only football and casino betting app.
    Everything lives on the device: no server, no accounts, no real money. */
 "use strict";
 
@@ -15,6 +15,9 @@ const state = {
   stake: 100,
   fixtures: [],
   tab: "football",
+  showUp: false,
+  filter: "",
+  showSearch: false,
   betsFilter: "open",
   seed: "",
   nonce: 0,
@@ -155,6 +158,10 @@ function credit(amount, type, note) {
 function debit(amount, type, note) {
   credit(-amount, type, note);
 }
+function paintBadgeSafe() {
+  if (typeof paintBadge === "function") paintBadge();
+}
+
 function paintBalance() {
   $("#balanceValue").textContent = money(Math.floor(state.balance));
 }
@@ -248,6 +255,7 @@ function paintSlip() {
   const sheet = $("#betSlip");
   const has = state.slip.length > 0;
   sheet.hidden = !has;
+  if (typeof paintBadge === "function") paintBadge();
   $("#slipCount").textContent = state.slip.length;
   $("#slipType").textContent = state.slipType === "singles" ? "Singles" : "Accumulator";
   $("#slipStake").value = state.stake;
@@ -334,6 +342,11 @@ function legOutcome(leg) {
     const result = h > a ? "Home" : h === a ? "Draw" : "Away";
     return result === leg.pick ? "won" : "lost";
   }
+  if (leg.market === "1X2 1UP" || leg.market === "1X2 2UP") {
+    const want = leg.market === "1X2 1UP" ? 1 : 2;
+    const margin = leg.pick === "Home" ? h - a : a - h;
+    return margin === want ? "won" : "lost";
+  }
   if (leg.market === "Over/Under 2.5") {
     const over = h + a > 2.5;
     const result = over ? "Over 2.5" : "Under 2.5";
@@ -395,62 +408,121 @@ const GAMES = {
 /* ----------------------------------------------------------------- views */
 function paintView() {
   const view = $("#view");
-  if (state.tab === "football") view.innerHTML = footballView();
+  if (state.tab === "football") view.innerHTML = sportsView();
+  if (state.tab === "live") view.innerHTML = liveView();
   if (state.tab === "bets") view.innerHTML = betsView();
   if (state.tab === "casino") {
     view.innerHTML = casinoView();
     if (state.casino.game) renderGameControls();
   }
   if (state.tab === "wallet") view.innerHTML = walletView();
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === state.tab));
+  document.querySelectorAll(".tab,.subtab").forEach((t) =>
+    t.classList.toggle("active", t.dataset.tab === state.tab));
+  paintBadge();
 }
 
-function footballView() {
+function paintBadge() {
+  const badge = $("#slipBadge");
+  if (!badge) return;
+  const n = state.slip.length;
+  badge.hidden = n === 0;
+  badge.textContent = n;
+}
+
+function sportsView() {
+  const q = (state.filter || "").trim().toLowerCase();
+  const list = state.fixtures.filter((f) => !q || `${f.home} ${f.away}`.toLowerCase().includes(q));
   const groups = {};
-  state.fixtures.forEach((f) => { (groups[f.league] = groups[f.league] || []).push(f); });
+  list.forEach((f) => {
+    const lg = f.league || "Football";
+    (groups[lg] = groups[lg] || []).push(f);
+  });
   const leagues = Object.keys(groups).sort();
-  const day = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
-  const total = state.fixtures.length;
   return `
-    <div class="row" style="margin-bottom:6px">
-      <div><h1 style="margin:0">Today's football</h1>
-        <div class="muted small">${day} · ${total} match${total === 1 ? "" : "es"}</div></div>
-      <button class="ghost" id="refreshFixtures">Refresh</button>
+    ${lockedOut() ? `<div class="card" style="border-color:rgba(255,93,108,.45)">
+      <b>Your break is active.</b>
+      <div class="muted small">Betting reopens when it ends. You can still browse.</div></div>` : ""}
+    ${state.showSearch ? `<div class="searchbar">
+      <input id="filterInput" placeholder="Search a team" value="${state.filter || ""}" autofocus /></div>` : ""}
+    <div class="togglerow">
+      <div class="tl">Show 1UP &amp; 2UP</div>
+      <button class="switch ${state.showUp ? "on" : ""}" data-toggleup="1"
+        aria-label="Show 1UP and 2UP markets"></button>
     </div>
-    ${lockedOut() ? `<div class="card" style="border-color:rgba(255,93,93,.4)">
-      <b>Your break is active.</b><div class="muted small">Betting reopens when it ends. You can still browse.</div></div>` : ""}
-    ${leagues.map((lg) => `
-      <h2>${lg}</h2>
-      <div class="card">
-        ${groups[lg].map((f) => matchRow(f)).join("")}
-      </div>`).join("")}
-  `;
+    ${leagues.length
+      ? leagues.map((lg) => `
+        <div class="league-head"><b>${lg}</b><span>&middot; ${groups[lg].length}</span></div>
+        ${groups[lg].map((f) => matchCard(f)).join("")}`).join("")
+      : `<div class="empty">No matches match that search.</div>`}
+    <div class="notice">Points only. No real money is staked, won or lost.</div>`;
 }
 
-function matchRow(f) {
-  const odds = priceMatch(f.home, f.away);
-  const inSlip = (key) => state.slip.some((s) => s.key === key);
+function liveView() {
+  const live = state.fixtures.filter((f) =>
+    (f.homeScore !== null && f.homeScore !== undefined) || /live|1h|2h|ht|half/i.test(f.status || ""));
+  if (!live.length) {
+    return `<div class="empty">No matches live right now.
+      <div class="small muted" style="margin-top:6px">Today's fixtures are under SPORTS.</div></div>`;
+  }
+  return `<div class="league-head"><b>Live now</b><span class="live-dot"></span></div>`
+    + live.map((f) => matchCard(f)).join("");
+}
+
+function matchCard(f) {
+  const o = priceMatch(f.home, f.away);
+  const has = f.homeScore !== null && f.homeScore !== undefined;
   const key = (pick, market) => `${f.id}|${market}|${pick}`;
-  const score = f.homeScore !== null && f.homeScore !== undefined ? `${f.homeScore}-${f.awayScore}` : null;
-  const sel = (pick, market, price, label) => `
-    <button class="odd ${inSlip(key(pick, market)) ? "on" : ""}"
+  const on = (pick, market) => state.slip.some((s) => s.key === key(pick, market));
+  const sel = (pick, market, price, label, flame) => `
+    <button class="odd ${on(pick, market) ? "on" : ""}"
       data-sel='${JSON.stringify({ key: key(pick, market), fixtureId: f.id, home: f.home, away: f.away, market, pick, odds: price })}'>
-      <b>${price.toFixed(2)}</b><span>${label}</span></button>`;
+      <span class="lbl">${label}${flame ? ' <span class="flame">&#128293;</span>' : ""}</span>
+      <b>${price.toFixed(2)}</b>
+    </button>`;
+  const shortest = Math.min(o.home, o.draw, o.away);
+  const info = (title) => `<span class="info" title="${title}">i</span>`;
+  const when = `${f.kick}${f.date ? " " + f.date : ""}`;
+  const upRow = (market, mult, title) => `
+    <div class="market">
+      <div class="mhead">
+        <div class="mname">${market} <span>| Full Time</span>${info(title)}</div>
+      </div>
+      <div class="oddsrow">
+        ${sel("Home", market, +(o.home * mult).toFixed(2), "1")}
+        <div class="arrowbtn" style="flex:1;opacity:.3">&mdash;</div>
+        ${sel("Away", market, +(o.away * mult).toFixed(2), "2")}
+        <button class="arrowbtn" data-action="more">&#8250;</button>
+      </div>
+    </div>`;
   return `
-    <div class="match">
-      <div class="teams">${f.home} <span class="muted">v</span> ${f.away}</div>
-      <div class="meta">
-        <span>${f.kick}${score ? ` · <span class="live">${score}</span>` : ""}</span>
-        <span>${f.status || "Scheduled"}</span>
+    <div class="mcard">
+      <div class="mcard-top">
+        <div class="when"><span>${when}</span><span class="chart">&#128200;</span></div>
+        <div>${has ? `<span class="score">${f.homeScore}-${f.awayScore}</span>` : (f.status && /live/i.test(f.status) ? '<span class="live">LIVE</span>' : "")}</div>
       </div>
-      <div class="odds">
-        ${sel("Home", "1X2", odds.home, "Home")}
-        ${sel("Draw", "1X2", odds.draw, "Draw")}
-        ${sel("Away", "1X2", odds.away, "Away")}
+      <div class="teams"><span>${f.home}</span><span>${f.away}</span></div>
+      <div class="crumb">Football / ${f.country || "England"} / ${f.league || "Today"}</div>
+      <div class="market">
+        <div class="mhead">
+          <div class="mname">1X2 <span>| Full Time</span>${info("Home win, draw or away win after 90 minutes.")}</div>
+        </div>
+        <div class="oddsrow">
+          ${sel("Home", "1X2", o.home, "1", o.home === shortest)}
+          ${sel("Draw", "1X2", o.draw, "X", o.draw === shortest)}
+          ${sel("Away", "1X2", o.away, "2", o.away === shortest)}
+          <button class="arrowbtn" data-action="more">&#8250;</button>
+        </div>
       </div>
-      <div class="odds two" style="margin-top:8px">
-        ${sel("Over 2.5", "Over/Under 2.5", odds.over25, "Over 2.5")}
-        ${sel("Under 2.5", "Over/Under 2.5", odds.under25, "Under 2.5")}
+      ${state.showUp ? upRow("1X2 1UP", 2.35, "Wins if the match is won by exactly one goal.") : ""}
+      ${state.showUp ? upRow("1X2 2UP", 5.2, "Wins if the match is won by exactly two goals.") : ""}
+      <div class="market">
+        <div class="mhead">
+          <div class="mname">Over / Under 2.5 <span>| Full Time</span>${info("Total goals in the match.")}</div>
+        </div>
+        <div class="oddsrow">
+          ${sel("Over 2.5", "Over/Under 2.5", o.over25, "Over")}
+          ${sel("Under 2.5", "Over/Under 2.5", o.under25, "Under")}
+        </div>
       </div>
     </div>`;
 }
@@ -698,7 +770,29 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("button, [data-remove]");
   if (!el) return;
 
-  if (el.dataset.tab) { state.tab = el.dataset.tab; paintView(); return; }
+  if (el.dataset.menu) {
+    const sheet = $("#menuSheet");
+    sheet.hidden = el.dataset.menu !== "open";
+    return;
+  }
+  if (el.dataset.slip) {
+    if (!state.slip.length) { toast("Your betslip is empty. Tap any odds to add a pick."); return; }
+    $("#betSlip").hidden = false;
+    paintSlip();
+    return;
+  }
+  if (el.dataset.toggleup) { state.showUp = !state.showUp; save(); paintView(); return; }
+  if (el.dataset.action === "more") { toast("More markets for this match are coming next."); return; }
+  if (el.dataset.action === "about") {
+    toast("Points are for play only. They cannot be bought, sold or cashed out.");
+    return;
+  }
+  if (el.dataset.tab) {
+    state.tab = el.dataset.tab;
+    $("#menuSheet").hidden = true;
+    paintView();
+    return;
+  }
   if (el.dataset.sel) { toggleSelection(JSON.parse(el.dataset.sel)); return; }
   if (el.dataset.remove) {
     state.slip = state.slip.filter((s) => s.key !== el.dataset.remove);
@@ -728,10 +822,37 @@ document.addEventListener("click", (e) => {
     save(); paintView();
     toast(hours ? `Break started for ${hours} hours.` : "Break ended."); return;
   }
+  if (el.id === "searchBtn") {
+    state.showSearch = !state.showSearch;
+    paintView();
+    const box = $("#filterInput");
+    if (box) box.focus();
+    return;
+  }
+  if (el.id === "helpBtn") {
+    toast("Tap any odds to add it to your betslip. Everything here is points only.");
+    return;
+  }
+  if (el.dataset.action === "refresh") {
+    $("#menuSheet").hidden = true;
+    sessionStorage.removeItem("pointbet.fixtures." + todayKey());
+    loadFixtures().then(() => { settleBets(); paintView(); toast("Fixtures refreshed"); });
+    return;
+  }
   if (el.id === "refreshFixtures") {
     sessionStorage.removeItem("pointbet.fixtures." + todayKey());
     loadFixtures().then(() => { settleBets(); paintView(); toast("Fixtures refreshed"); });
     return;
+  }
+});
+
+document.addEventListener("input", (e) => {
+  if (e.target.id === "filterInput") {
+    state.filter = e.target.value;
+    const box = e.target;
+    paintView();
+    const again = $("#filterInput");
+    if (again) { again.value = box.value; again.focus(); }
   }
 });
 
