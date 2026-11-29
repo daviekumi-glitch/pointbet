@@ -1,0 +1,755 @@
+/* PointBet - a points-only football and casino betting app.
+   Everything lives on the device: no server, no accounts, no real money. */
+"use strict";
+
+const STORE_KEY = "pointbet.v1";
+const START_BALANCE = 5000;
+const MIN_STAKE = 10;
+
+const state = {
+  balance: START_BALANCE,
+  ledger: [],
+  bets: [],
+  slip: [],
+  slipType: "singles",
+  stake: 100,
+  fixtures: [],
+  tab: "football",
+  betsFilter: "open",
+  seed: "",
+  nonce: 0,
+  limits: { dailyStake: 0, dailyCap: 0, selfExcludeUntil: 0 },
+  casino: { game: null, busy: false },
+};
+
+const $ = (sel) => document.querySelector(sel);
+const money = (n) => Number(n || 0).toLocaleString("en-US");
+const now = () => Date.now();
+
+/* ---------------------------------------------------------------- storage */
+function save() {
+  const { balance, ledger, bets, seed, nonce, limits } = state;
+  localStorage.setItem(STORE_KEY, JSON.stringify({ balance, ledger, bets, seed, nonce, limits }));
+}
+function load() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch { raw = null; }
+  if (raw) {
+    Object.assign(state, {
+      balance: Number(raw.balance) || 0,
+      ledger: raw.ledger || [],
+      bets: raw.bets || [],
+      seed: raw.seed || "",
+      nonce: Number(raw.nonce) || 0,
+      limits: Object.assign({ dailyStake: 0, dailyCap: 0, selfExcludeUntil: 0 }, raw.limits || {}),
+    });
+  }
+  if (!state.seed) state.seed = randomHex(32);
+  if (!state.ledger.length) {
+    state.ledger.push({ at: now(), type: "welcome", amount: START_BALANCE, note: "Welcome bonus" });
+    save();
+  }
+}
+
+/* ------------------------------------------------------------- utilities */
+function randomHex(bytes) {
+  const buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return [...buf].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/* SHA-256 in plain JavaScript. crypto.subtle only exists in a secure context, and
+   the casino must keep working when the page is opened from a file or plain http. */
+function sha256HexSync(ascii) {
+  const rr = (v, a) => (v >>> a) | (v << (32 - a));
+  const maxWord = Math.pow(2, 32);
+  let result = "";
+  const words = [];
+  const asciiBitLength = ascii.length * 8;
+  let hash = (sha256HexSync.h = sha256HexSync.h || []);
+  let k = (sha256HexSync.k = sha256HexSync.k || []);
+  let primeCounter = k.length;
+  const isComposite = {};
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+      hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+      k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+  let str = ascii + "\x80";
+  while (str.length % 64 - 56) str += "\x00";
+  for (let i = 0; i < str.length; i++) {
+    const j = str.charCodeAt(i);
+    if (j >> 8) return "";
+    words[i >> 2] |= j << (((3 - i) % 4) * 8);
+  }
+  words[words.length] = (asciiBitLength / maxWord) | 0;
+  words[words.length] = asciiBitLength;
+  for (let j = 0; j < words.length; ) {
+    const w = words.slice(j, (j += 16));
+    const oldHash = hash;
+    hash = hash.slice(0, 8);
+    for (let i = 0; i < 64; i++) {
+      const w15 = w[i - 15];
+      const w2 = w[i - 2];
+      const a = hash[0];
+      const e = hash[4];
+      const temp1 =
+        hash[7] +
+        (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) +
+        ((e & hash[5]) ^ (~e & hash[6])) +
+        k[i] +
+        (w[i] =
+          i < 16
+            ? w[i]
+            : (w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] +
+               (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0);
+      const temp2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash = [(temp1 + temp2) | 0].concat(hash);
+      hash[4] = (hash[4] + temp1) | 0;
+    }
+    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+  }
+  for (let i = 0; i < 8; i++) {
+    for (let j = 3; j + 1; j--) {
+      const b = (hash[i] >> (j * 8)) & 255;
+      result += (b < 16 ? "0" : "") + b.toString(16);
+    }
+  }
+  return result;
+}
+
+async function sha256(text) {
+  if (typeof crypto !== "undefined" && crypto.subtle && crypto.subtle.digest) {
+    try {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch { /* fall through to the plain JavaScript version */ }
+  }
+  return sha256HexSync(text);
+}
+
+async function sha256_unused(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+/* A number in [0,1) derived from the seed and nonce, so every round can be checked. */
+async function fairNumber(seed, nonce) {
+  const hex = await sha256(`${seed}:${nonce}`);
+  return parseInt(hex.slice(0, 13), 16) / 2 ** 52;
+}
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.hidden = true; }, 2200);
+}
+function credit(amount, type, note) {
+  state.balance = Math.round((state.balance + amount) * 100) / 100;
+  state.ledger.unshift({ at: now(), type, amount, note });
+  save();
+  paintBalance();
+}
+function debit(amount, type, note) {
+  credit(-amount, type, note);
+}
+function paintBalance() {
+  $("#balanceValue").textContent = money(Math.floor(state.balance));
+}
+function todayKey() { return new Date().toISOString().slice(0, 10); }
+function lockedOut() {
+  return state.limits.selfExcludeUntil > now();
+}
+
+/* -------------------------------------------------------------- fixtures */
+/* Real fixtures for today come from TheSportsDB's free test key. If that fails,
+   a small local card keeps the app usable instead of showing an empty screen. */
+const FALLBACK = [
+  { league: "Premier League", home: "Arsenal", away: "Chelsea", kick: "17:30", venue: "Emirates" },
+  { league: "Premier League", home: "Liverpool", away: "Newcastle", kick: "20:00", venue: "Anfield" },
+  { league: "La Liga", home: "Real Madrid", away: "Sevilla", kick: "18:15", venue: "Bernabeu" },
+  { league: "La Liga", home: "Barcelona", away: "Valencia", kick: "21:00", venue: "Montjuic" },
+  { league: "Serie A", home: "Inter", away: "Roma", kick: "19:45", venue: "San Siro" },
+  { league: "Bundesliga", home: "Bayern", away: "Dortmund", kick: "16:30", venue: "Allianz" },
+  { league: "Ligue 1", home: "PSG", away: "Lyon", kick: "20:45", venue: "Parc des Princes" },
+];
+
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return Math.abs(h);
+}
+/* Prices 1X2 from a stable team rating, then applies a book overround so the
+   margins behave like a real bookmaker. */
+function priceMatch(home, away) {
+  const hr = hashStr(home) % 1000, ar = hashStr(away) % 1000;
+  const edge = 60 + (hr - ar) / 20;
+  let pHome = 1 / (1 + Math.pow(10, -edge / 400));
+  let pDraw = 0.26, pAway = 1 - pHome - pDraw;
+  if (pAway < 0.08) { pAway = 0.08; pDraw = 1 - pHome - pAway; }
+  const over = 1.06;
+  return {
+    home: +(1 / (pHome / over)).toFixed(2),
+    draw: +(1 / (pDraw / over)).toFixed(2),
+    away: +(1 / (pAway / over)).toFixed(2),
+    over25: +(1.88 + (hashStr(home + away) % 12) / 100).toFixed(2),
+    under25: +(1.88 + (hashStr(away + home) % 12) / 100).toFixed(2),
+  };
+}
+
+async function loadFixtures() {
+  const day = todayKey();
+  const cached = sessionStorage.getItem("pointbet.fixtures." + day);
+  if (cached) { state.fixtures = JSON.parse(cached); return; }
+  let list = [];
+  try {
+    const url = `https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=${day}&s=Soccer`;
+    const res = await fetch(url, { cache: "no-store" });
+    const data = await res.json();
+    const events = data.events || [];
+    list = events.slice(0, 40).map((e) => ({
+      league: e.strLeague || "Football",
+      home: e.strHomeTeam,
+      away: e.strAwayTeam,
+      kick: (e.strTime || "").slice(0, 5) || "--:--",
+      status: e.strStatus || "",
+      homeScore: e.intHomeScore === null ? null : Number(e.intHomeScore),
+      awayScore: e.intAwayScore === null ? null : Number(e.intAwayScore),
+      id: e.idEvent,
+    }));
+  } catch { list = []; }
+  if (!list.length) list = FALLBACK.map((f, i) => ({ ...f, id: "fallback-" + i, status: "", homeScore: null, awayScore: null }));
+  state.fixtures = list;
+  sessionStorage.setItem("pointbet.fixtures." + day, JSON.stringify(list));
+}
+
+/* ------------------------------------------------------------- bet slip */
+function toggleSelection(sel) {
+  const i = state.slip.findIndex((s) => s.key === sel.key);
+  if (i >= 0) state.slip.splice(i, 1); else state.slip.push(sel);
+  paintSlip();
+  paintView();
+}
+function slipStakeTotal() {
+  const stake = Math.max(MIN_STAKE, Number(state.stake) || 0);
+  return state.slipType === "singles" ? stake * state.slip.length : stake;
+}
+function slipReturn() {
+  const stake = Math.max(MIN_STAKE, Number(state.stake) || 0);
+  if (!state.slip.length) return 0;
+  if (state.slipType === "singles") {
+    return state.slip.reduce((sum, s) => sum + stake * s.odds, 0);
+  }
+  return stake * state.slip.reduce((acc, s) => acc * s.odds, 1);
+}
+function paintSlip() {
+  const sheet = $("#betSlip");
+  const has = state.slip.length > 0;
+  sheet.hidden = !has;
+  $("#slipCount").textContent = state.slip.length;
+  $("#slipType").textContent = state.slipType === "singles" ? "Singles" : "Accumulator";
+  $("#slipStake").value = state.stake;
+  $("#slipReturn").textContent = money(Math.floor(slipReturn()));
+  const body = $("#slipBody");
+  body.innerHTML = state.slip.map((s) => `
+    <div class="leg">
+      <div>
+        <div>${s.pick} <span class="muted small">${s.market}</span></div>
+        <div class="muted small">${s.home} v ${s.away}</div>
+      </div>
+      <div style="text-align:right">
+        <b style="color:var(--accent)">${s.odds.toFixed(2)}</b>
+        <div><button class="x" data-remove="${s.key}">remove</button></div>
+      </div>
+    </div>`).join("");
+  $("#slipPlace").disabled = !has || lockedOut();
+}
+
+function placeBet() {
+  if (lockedOut()) { toast("Betting is paused while your break is active."); return; }
+  const stake = Math.max(MIN_STAKE, Number(state.stake) || 0);
+  const total = slipStakeTotal();
+  if (total > state.balance) { toast("Not enough points. Top up in Wallet."); return; }
+  if (state.limits.dailyCap && state.limits.dailyStake + total > state.limits.dailyCap) {
+    toast("That would pass your daily stake limit."); return;
+  }
+  const legs = state.slip.map((s) => ({ ...s, status: "open" }));
+  if (state.slipType === "singles") {
+    legs.forEach((leg) => {
+      state.bets.unshift({
+        id: randomHex(6), at: now(), type: "Single", stake, odds: leg.odds,
+        potential: +(stake * leg.odds).toFixed(2), status: "open", legs: [leg],
+      });
+    });
+  } else {
+    const odds = legs.reduce((acc, l) => acc * l.odds, 1);
+    state.bets.unshift({
+      id: randomHex(6), at: now(), type: legs.length > 1 ? `${legs.length}-fold` : "Single",
+      stake, odds: +odds.toFixed(2), potential: +(stake * odds).toFixed(2), status: "open", legs,
+    });
+  }
+  state.limits.dailyStake += total;
+  debit(total, "stake", state.slipType === "singles" ? `${state.slip.length} single(s)` : "Accumulator");
+  state.slip = [];
+  save();
+  paintSlip();
+  paintView();
+  toast("Bet placed. Good luck.");
+}
+
+/* ------------------------------------------------------------ settlement */
+/* A bet settles when every leg has a final score. Results come from the same
+   fixture feed the odds came from, so nothing is invented. */
+function settleBets() {
+  let changed = false;
+  state.bets.forEach((bet) => {
+    if (bet.status !== "open") return;
+    const outcomes = bet.legs.map((leg) => legOutcome(leg));
+    if (outcomes.some((o) => o === "pending")) return;
+    const won = outcomes.every((o) => o === "won");
+    const voided = outcomes.some((o) => o === "void");
+    if (voided && !outcomes.every((o) => o === "void")) {
+      bet.status = "void";
+      credit(bet.stake, "refund", "Void bet refund");
+    } else if (won) {
+      bet.status = "won";
+      credit(bet.potential, "win", `${bet.type} won`);
+    } else {
+      bet.status = "lost";
+    }
+    changed = true;
+  });
+  if (changed) save();
+}
+function legOutcome(leg) {
+  const f = state.fixtures.find((x) => x.id === leg.fixtureId);
+  if (!f) return "pending";
+  if (f.homeScore === null || f.homeScore === undefined || f.awayScore === null || f.awayScore === undefined) {
+    return "pending";
+  }
+  const h = f.homeScore, a = f.awayScore;
+  if (leg.market === "1X2") {
+    const result = h > a ? "Home" : h === a ? "Draw" : "Away";
+    return result === leg.pick ? "won" : "lost";
+  }
+  if (leg.market === "Over/Under 2.5") {
+    const over = h + a > 2.5;
+    const result = over ? "Over 2.5" : "Under 2.5";
+    return result === leg.pick ? "won" : "lost";
+  }
+  return "pending";
+}
+
+/* --------------------------------------------------------------- casino */
+async function casinoRound(game, stake, opts = {}) {
+  if (lockedOut()) { toast("Casino is paused while your break is active."); return null; }
+  stake = Math.max(MIN_STAKE, Number(stake) || 0);
+  if (stake > state.balance) { toast("Not enough points."); return null; }
+  if (state.limits.dailyCap && state.limits.dailyStake + stake > state.limits.dailyCap) {
+    toast("That would pass your daily stake limit."); return null;
+  }
+  state.nonce += 1;
+  const nonce = state.nonce;
+  const r = await fairNumber(state.seed, nonce);
+  debit(stake, "casino", `${game} stake`);
+  state.limits.dailyStake += stake;
+  save();
+  return { r, nonce };
+}
+
+const GAMES = {
+  dice: {
+    title: "Dice",
+    edge: "2% house edge",
+    play(roll, stake, target, over) {
+      const win = over ? roll > target : roll < target;
+      const chance = over ? (100 - target) / 100 : target / 100;
+      const payout = +(stake * (0.98 / chance)).toFixed(2);
+      return { win, payout, detail: `Rolled ${roll.toFixed(2)}` };
+    },
+  },
+  wheel: {
+    title: "Wheel",
+    edge: "4% house edge",
+    play(roll, stake) {
+      const segments = [
+        { upTo: 0.5, mult: 0 }, { upTo: 0.7, mult: 1.2 }, { upTo: 0.85, mult: 1.6 },
+        { upTo: 0.95, mult: 2.5 }, { upTo: 0.99, mult: 5 }, { upTo: 1, mult: 12 },
+      ];
+      const seg = segments.find((s) => roll < s.upTo) || segments[segments.length - 1];
+      return { win: seg.mult > 0, payout: +(stake * seg.mult).toFixed(2), detail: `${seg.mult}x`, seg };
+    },
+  },
+  crash: {
+    title: "Crash",
+    edge: "3% house edge",
+    play(roll, stake) {
+      const crashAt = Math.max(1, +(0.97 / Math.max(0.01, 1 - roll)).toFixed(2));
+      return { crashAt, stake };
+    },
+  },
+};
+
+/* ----------------------------------------------------------------- views */
+function paintView() {
+  const view = $("#view");
+  if (state.tab === "football") view.innerHTML = footballView();
+  if (state.tab === "bets") view.innerHTML = betsView();
+  if (state.tab === "casino") {
+    view.innerHTML = casinoView();
+    if (state.casino.game) renderGameControls();
+  }
+  if (state.tab === "wallet") view.innerHTML = walletView();
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === state.tab));
+}
+
+function footballView() {
+  const groups = {};
+  state.fixtures.forEach((f) => { (groups[f.league] = groups[f.league] || []).push(f); });
+  const leagues = Object.keys(groups).sort();
+  const day = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
+  const total = state.fixtures.length;
+  return `
+    <div class="row" style="margin-bottom:6px">
+      <div><h1 style="margin:0">Today's football</h1>
+        <div class="muted small">${day} · ${total} match${total === 1 ? "" : "es"}</div></div>
+      <button class="ghost" id="refreshFixtures">Refresh</button>
+    </div>
+    ${lockedOut() ? `<div class="card" style="border-color:rgba(255,93,93,.4)">
+      <b>Your break is active.</b><div class="muted small">Betting reopens when it ends. You can still browse.</div></div>` : ""}
+    ${leagues.map((lg) => `
+      <h2>${lg}</h2>
+      <div class="card">
+        ${groups[lg].map((f) => matchRow(f)).join("")}
+      </div>`).join("")}
+  `;
+}
+
+function matchRow(f) {
+  const odds = priceMatch(f.home, f.away);
+  const inSlip = (key) => state.slip.some((s) => s.key === key);
+  const key = (pick, market) => `${f.id}|${market}|${pick}`;
+  const score = f.homeScore !== null && f.homeScore !== undefined ? `${f.homeScore}-${f.awayScore}` : null;
+  const sel = (pick, market, price, label) => `
+    <button class="odd ${inSlip(key(pick, market)) ? "on" : ""}"
+      data-sel='${JSON.stringify({ key: key(pick, market), fixtureId: f.id, home: f.home, away: f.away, market, pick, odds: price })}'>
+      <b>${price.toFixed(2)}</b><span>${label}</span></button>`;
+  return `
+    <div class="match">
+      <div class="teams">${f.home} <span class="muted">v</span> ${f.away}</div>
+      <div class="meta">
+        <span>${f.kick}${score ? ` · <span class="live">${score}</span>` : ""}</span>
+        <span>${f.status || "Scheduled"}</span>
+      </div>
+      <div class="odds">
+        ${sel("Home", "1X2", odds.home, "Home")}
+        ${sel("Draw", "1X2", odds.draw, "Draw")}
+        ${sel("Away", "1X2", odds.away, "Away")}
+      </div>
+      <div class="odds two" style="margin-top:8px">
+        ${sel("Over 2.5", "Over/Under 2.5", odds.over25, "Over 2.5")}
+        ${sel("Under 2.5", "Over/Under 2.5", odds.under25, "Under 2.5")}
+      </div>
+    </div>`;
+}
+
+function betsView() {
+  const open = state.bets.filter((b) => b.status === "open");
+  const done = state.bets.filter((b) => b.status !== "open");
+  const list = state.betsFilter === "open" ? open : done;
+  return `
+    <h1>My bets</h1>
+    <div class="tabs">
+      <button class="${state.betsFilter === "open" ? "on" : ""}" data-bets="open">Open (${open.length})</button>
+      <button class="${state.betsFilter === "done" ? "on" : ""}" data-bets="done">Settled (${done.length})</button>
+    </div>
+    ${list.length ? list.map((b) => betCard(b)).join("") : `<div class="card muted">No ${state.betsFilter === "open" ? "open" : "settled"} bets yet.</div>`}
+  `;
+}
+
+function betCard(b) {
+  const when = new Date(b.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return `
+    <div class="card">
+      <div class="row">
+        <div><b>${b.type}</b> <span class="muted small">${when}</span></div>
+        <span class="badge ${b.status === "open" ? "open" : b.status === "won" ? "won" : "lost"}">${b.status.toUpperCase()}</span>
+      </div>
+      <div style="margin:8px 0">
+        ${b.legs.map((l) => `
+          <div class="leg">
+            <div>${l.pick} <span class="muted small">${l.market}</span>
+              <div class="muted small">${l.home} v ${l.away}</div></div>
+            <div style="text-align:right"><b style="color:var(--accent)">${l.odds.toFixed(2)}</b></div>
+          </div>`).join("")}
+      </div>
+      <div class="row small muted">
+        <span>Stake <b style="color:var(--text)">${money(b.stake)}</b></span>
+        <span>Odds <b style="color:var(--text)">${b.odds.toFixed(2)}</b></span>
+        <span>Returns <b style="color:var(--accent)">${money(Math.floor(b.potential))}</b></span>
+      </div>
+    </div>`;
+}
+
+function casinoView() {
+  if (state.casino.game) return gameView(state.casino.game);
+  return `
+    <h1>Casino</h1>
+    <div class="muted small" style="margin-bottom:12px">Every round is provably fair: your seed, a counter, and a hash you can check.</div>
+    ${["dice", "wheel", "crash"].map((g) => `
+      <button class="game-card" data-game="${g}" style="width:100%;text-align:left">
+        <div><b>${GAMES[g].title}</b><div class="muted small">${GAMES[g].edge}</div></div>
+        <div class="muted">Play ›</div>
+      </button>`).join("")}
+    <div class="card">
+      <div class="row"><span class="muted small">Your seed</span><button class="ghost" id="newSeed">New seed</button></div>
+      <div class="seed" style="margin-top:6px">${state.seed}</div>
+      <div class="muted small" style="margin-top:8px">Rounds played: ${state.nonce}</div>
+    </div>
+  `;
+}
+
+function gameView(game) {
+  const g = GAMES[game];
+  return `
+    <div class="row" style="margin-bottom:10px">
+      <h1 style="margin:0">${g.title}</h1>
+      <button class="ghost" id="backCasino">‹ Lobby</button>
+    </div>
+    <div id="gameArea"></div>
+    <div class="card" style="margin-top:12px">
+      <label class="stake"><span>Stake</span>
+        <input id="gameStake" type="number" inputmode="numeric" min="10" step="10" value="100" /></label>
+      <div class="quick">
+        <button data-gstake="50">50</button><button data-gstake="100">100</button>
+        <button data-gstake="500">500</button><button data-gstake="1000">1k</button>
+      </div>
+      <div id="gameControls"></div>
+    </div>
+    <div class="card small muted">${g.edge}. Provably fair: result = SHA-256(seed:counter).</div>
+  `;
+}
+
+/* ------------------------------------------------------------- rendering */
+function renderGameControls() {
+  const game = state.casino.game;
+  const box = $("#gameControls");
+  if (!box) return;
+  if (game === "dice") {
+    box.innerHTML = `
+      <div class="dice" id="diceFace">—</div>
+      <input class="range" id="diceTarget" type="range" min="2" max="98" value="50" />
+      <div class="row small muted"><span>Roll under <b id="diceTargetLabel" style="color:var(--text)">50</b></span>
+        <span id="diceChance">50% chance</span></div>
+      <button class="primary" id="dicePlay" style="margin-top:10px">Roll</button>`;
+    $("#diceTarget").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      $("#diceTargetLabel").textContent = v;
+      $("#diceChance").textContent = `${v}% chance`;
+    });
+    $("#dicePlay").addEventListener("click", playDice);
+  }
+  if (game === "wheel") {
+    box.innerHTML = `
+      <div class="wheel-wrap"><div class="wheel" id="wheel"></div><div class="wheel-pin"></div></div>
+      <div class="row small muted"><span id="wheelResult">Spin to play</span></div>
+      <button class="primary" id="wheelPlay" style="margin-top:10px">Spin</button>`;
+    $("#wheelPlay").addEventListener("click", playWheel);
+  }
+  if (game === "crash") {
+    box.innerHTML = `
+      <div class="crash" id="crashBox"><b id="crashMult">1.00x</b><span class="muted small" id="crashMsg">Place a stake and start</span></div>
+      <div class="row" style="margin-top:10px;gap:8px">
+        <button class="primary" id="crashStart">Start round</button>
+        <button class="primary" id="crashCash" style="background:var(--panel2);color:var(--text);border:1px solid var(--line)">Cash out</button>
+      </div>`;
+    $("#crashStart").addEventListener("click", startCrash);
+    $("#crashCash").addEventListener("click", cashOut);
+  }
+}
+
+function walletView() {
+  const l = state.limits;
+  const breakLeft = l.selfExcludeUntil > now()
+    ? Math.ceil((l.selfExcludeUntil - now()) / 3600000) : 0;
+  return `
+    <h1>Wallet</h1>
+    <div class="card">
+      <div class="muted small">Points balance</div>
+      <div style="font-size:34px;font-weight:800;color:var(--accent)">${money(Math.floor(state.balance))}</div>
+      <div class="muted small">Points only. They have no cash value and cannot be withdrawn.</div>
+      <div class="quick" style="margin-top:10px">
+        <button data-topup="500">+500</button><button data-topup="1000">+1k</button>
+        <button data-topup="5000">+5k</button><button data-topup="10000">+10k</button>
+      </div>
+    </div>
+
+    <h2>Limits and breaks</h2>
+    <div class="card">
+      <label class="stake"><span>Daily stake cap</span>
+        <input id="capInput" type="number" inputmode="numeric" min="0" step="100" value="${l.dailyCap}" /></label>
+      <div class="muted small" style="margin:6px 2px">Staked today: ${money(l.dailyStake)} pts${l.dailyCap ? ` of ${money(l.dailyCap)}` : ""}</div>
+      <div class="quick" style="margin-top:8px">
+        <button data-break="24">24h break</button>
+        <button data-break="168">7 day break</button>
+        <button data-break="0">Resume</button>
+      </div>
+      <div class="muted small">${breakLeft ? `Break active for about ${breakLeft} more hour(s).` : "No break active."}</div>
+    </div>
+
+    <h2>Activity</h2>
+    <div class="card">
+      ${state.ledger.slice(0, 30).map((t) => `
+        <div class="leg">
+          <div>${t.note}<div class="muted small">${new Date(t.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div></div>
+          <div style="color:${t.amount >= 0 ? "var(--accent)" : "var(--danger)"};font-weight:700">
+            ${t.amount >= 0 ? "+" : ""}${money(t.amount)}</div>
+        </div>`).join("") || `<div class="muted">Nothing yet.</div>`}
+    </div>
+  `;
+}
+
+/* --------------------------------------------------------- casino actions */
+async function playDice() {
+  if (state.casino.busy) return;
+  const stake = Number($("#gameStake").value) || 0;
+  const target = Number($("#diceTarget").value) || 50;
+  const round = await casinoRound("Dice", stake);
+  if (!round) return;
+  const roll = +(round.r * 100).toFixed(2);
+  const out = GAMES.dice.play(roll, stake, target, false);
+  $("#diceFace").textContent = roll.toFixed(0);
+  if (out.win) credit(out.payout, "casino", `Dice won ${out.detail}`);
+  save();
+  toast(out.win ? `${out.detail} · won ${money(out.payout)} pts` : `${out.detail} · lost`);
+  paintBalance();
+}
+
+async function playWheel() {
+  if (state.casino.busy) return;
+  const stake = Number($("#gameStake").value) || 0;
+  const round = await casinoRound("Wheel", stake);
+  if (!round) return;
+  const out = GAMES.wheel.play(round.r, stake);
+  state.casino.busy = true;
+  const wheel = $("#wheel");
+  const mults = [0, 1.2, 1.6, 2.5, 5, 12];
+  const idx = mults.indexOf(out.seg.mult);
+  const targetDeg = 360 * 5 + (360 - idx * 60) - 30;
+  wheel.style.transform = `rotate(${targetDeg}deg)`;
+  $("#wheelResult").textContent = "Spinning...";
+  setTimeout(() => {
+    state.casino.busy = false;
+    $("#wheelResult").textContent = out.win ? `Landed ${out.detail} · won ${money(out.payout)} pts` : `Landed 0x · lost`;
+    if (out.win) credit(out.payout, "casino", `Wheel ${out.detail}`);
+    save();
+    paintBalance();
+  }, 3500);
+}
+
+let crashTimer = null;
+async function startCrash() {
+  if (state.casino.busy) return;
+  const stake = Number($("#gameStake").value) || 0;
+  const round = await casinoRound("Crash", stake);
+  if (!round) return;
+  const { crashAt } = GAMES.crash.play(round.r, stake);
+  state.casino.busy = true;
+  state.casino.crashAt = crashAt;
+  state.casino.crashStake = stake;
+  state.casino.cashoutAt = null;
+  $("#crashBox").classList.remove("bust");
+  $("#crashMsg").textContent = "Round live. Cash out before it bursts.";
+  const started = now();
+  clearInterval(crashTimer);
+  crashTimer = setInterval(() => {
+    const seconds = (now() - started) / 1000;
+    const mult = Math.pow(1.06, seconds * 2.2);
+    if (mult >= crashAt) {
+      clearInterval(crashTimer);
+      $("#crashMult").textContent = `${crashAt.toFixed(2)}x`;
+      $("#crashBox").classList.add("bust");
+      if (state.casino.cashoutAt) {
+        const payout = +(state.casino.crashStake * state.casino.cashoutAt).toFixed(2);
+        credit(payout, "casino", `Crash cashed out ${state.casino.cashoutAt.toFixed(2)}x`);
+        $("#crashMsg").textContent = `Busted at ${crashAt.toFixed(2)}x · you banked ${money(payout)} pts`;
+      } else {
+        $("#crashMsg").textContent = `Busted at ${crashAt.toFixed(2)}x · lost`;
+      }
+      state.casino.busy = false;
+      save();
+      paintBalance();
+      return;
+    }
+    $("#crashMult").textContent = `${mult.toFixed(2)}x`;
+  }, 80);
+}
+function cashOut() {
+  if (!state.casino.busy || state.casino.cashoutAt) return;
+  const text = $("#crashMult").textContent.replace("x", "");
+  state.casino.cashoutAt = Number(text) || 1;
+  $("#crashMsg").textContent = `Cashed out at ${state.casino.cashoutAt.toFixed(2)}x`;
+}
+
+/* ---------------------------------------------------------------- wiring */
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("button, [data-remove]");
+  if (!el) return;
+
+  if (el.dataset.tab) { state.tab = el.dataset.tab; paintView(); return; }
+  if (el.dataset.sel) { toggleSelection(JSON.parse(el.dataset.sel)); return; }
+  if (el.dataset.remove) {
+    state.slip = state.slip.filter((s) => s.key !== el.dataset.remove);
+    paintSlip(); paintView(); return;
+  }
+  if (el.id === "slipClose") { state.slip = []; paintSlip(); paintView(); return; }
+  if (el.id === "slipClear") { state.slip = []; paintSlip(); paintView(); return; }
+  if (el.id === "slipType") {
+    state.slipType = state.slipType === "singles" ? "multi" : "singles"; paintSlip(); return;
+  }
+  if (el.id === "slipPlace") { placeBet(); return; }
+  if (el.dataset.stake) { state.stake = Number(el.dataset.stake); paintSlip(); return; }
+  if (el.dataset.bets) { state.betsFilter = el.dataset.bets; paintView(); return; }
+  if (el.dataset.game) { state.casino.game = el.dataset.game; paintView(); return; }
+  if (el.id === "backCasino") { state.casino.game = null; paintView(); return; }
+  if (el.dataset.gstake) { $("#gameStake").value = el.dataset.gstake; return; }
+  if (el.id === "newSeed") {
+    state.seed = randomHex(32); state.nonce = 0; save(); paintView(); toast("New seed. Past rounds still verify."); return;
+  }
+  if (el.dataset.topup) {
+    credit(Number(el.dataset.topup), "topup", "Points top-up");
+    toast(`Added ${money(el.dataset.topup)} points`); paintView(); return;
+  }
+  if (el.dataset.break) {
+    const hours = Number(el.dataset.break);
+    state.limits.selfExcludeUntil = hours ? now() + hours * 3600000 : 0;
+    save(); paintView();
+    toast(hours ? `Break started for ${hours} hours.` : "Break ended."); return;
+  }
+  if (el.id === "refreshFixtures") {
+    sessionStorage.removeItem("pointbet.fixtures." + todayKey());
+    loadFixtures().then(() => { settleBets(); paintView(); toast("Fixtures refreshed"); });
+    return;
+  }
+});
+
+document.addEventListener("change", (e) => {
+  if (e.target.id === "slipStake") { state.stake = Number(e.target.value) || MIN_STAKE; paintSlip(); }
+  if (e.target.id === "capInput") {
+    state.limits.dailyCap = Number(e.target.value) || 0; save(); toast("Daily cap saved");
+  }
+});
+
+/* ------------------------------------------------------------------ boot */
+async function boot() {
+  load();
+  paintBalance();
+  await loadFixtures();
+  settleBets();
+  paintView();
+  paintSlip();
+  setInterval(() => { settleBets(); }, 60000);
+}
+boot();

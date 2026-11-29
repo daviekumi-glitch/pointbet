@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0f0d" />
+<title>PointBet - Football &amp; Casino</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="dot"></span>POINTBET</div>
+  <button class="balance" id="balanceChip" title="Points balance">
+    <span id="balanceValue">0</span> <small>pts</small>
+  </button>
+</header>
+
+<main id="view"></main>
+
+<nav class="tabbar">
+  <button data-tab="football" class="tab active"><span>Football</span></button>
+  <button data-tab="bets" class="tab"><span>My Bets</span></button>
+  <button data-tab="casino" class="tab"><span>Casino</span></button>
+  <button data-tab="wallet" class="tab"><span>Wallet</span></button>
+</nav>
+
+<div class="sheet" id="betSlip" hidden>
+  <div class="sheet-head">
+    <strong>Bet slip <span id="slipCount" class="pill">0</span></strong>
+    <div class="sheet-actions">
+      <button id="slipType" class="ghost">Singles</button>
+      <button id="slipClear" class="ghost danger">Clear</button>
+      <button id="slipClose" class="ghost">Close</button>
+    </div>
+  </div>
+  <div id="slipBody" class="sheet-body"></div>
+  <div class="sheet-foot">
+    <label class="stake">
+      <span>Stake</span>
+      <input id="slipStake" type="number" inputmode="numeric" min="10" step="10" value="100" />
+    </label>
+    <div class="quick">
+      <button data-stake="50">50</button>
+      <button data-stake="100">100</button>
+      <button data-stake="500">500</button>
+      <button data-stake="1000">1k</button>
+    </div>
+    <div class="return">Potential return <strong id="slipReturn">0</strong> pts</div>
+    <button id="slipPlace" class="primary">Place bet</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<footer class="foot">Points only. No real money is staked, won or lost.</footer>
+<script src="app.js"></script>
+</body>
+</html>
