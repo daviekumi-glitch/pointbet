@@ -1,5 +1,5 @@
 /* Keeps the app shell available offline. Fixtures still come from the network. */
-const CACHE = "wb-shell-v1";
+const CACHE = "wb-shell-v2";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

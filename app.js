@@ -174,14 +174,99 @@ function lockedOut() {
 /* Real fixtures for today come from TheSportsDB's free test key. If that fails,
    a small local card keeps the app usable instead of showing an empty screen. */
 const FALLBACK = [
-  { league: "Premier League", home: "Arsenal", away: "Chelsea", kick: "17:30", venue: "Emirates" },
-  { league: "Premier League", home: "Liverpool", away: "Newcastle", kick: "20:00", venue: "Anfield" },
-  { league: "La Liga", home: "Real Madrid", away: "Sevilla", kick: "18:15", venue: "Bernabeu" },
-  { league: "La Liga", home: "Barcelona", away: "Valencia", kick: "21:00", venue: "Montjuic" },
-  { league: "Serie A", home: "Inter", away: "Roma", kick: "19:45", venue: "San Siro" },
-  { league: "Bundesliga", home: "Bayern", away: "Dortmund", kick: "16:30", venue: "Allianz" },
-  { league: "Ligue 1", home: "PSG", away: "Lyon", kick: "20:45", venue: "Parc des Princes" },
+  { league: "Premier League", country: "England", home: "Everton", away: "Liverpool", kick: "14:00" },
+  { league: "Premier League", country: "England", home: "Brighton & Hove Albion", away: "Newcastle United", kick: "16:05" },
+  { league: "Premier League", country: "England", home: "Arsenal", away: "Chelsea", kick: "17:30" },
+  { league: "La Liga", country: "Spain", home: "Real Madrid", away: "Sevilla", kick: "18:15" },
+  { league: "La Liga", country: "Spain", home: "Barcelona", away: "Valencia", kick: "21:00" },
+  { league: "Serie A", country: "Italy", home: "Inter", away: "Roma", kick: "19:45" },
+  { league: "Bundesliga", country: "Germany", home: "Bayern Munich", away: "Borussia Dortmund", kick: "16:30" },
+  { league: "Ligue 1", country: "France", home: "PSG", away: "Lyon", kick: "20:45" },
 ];
+
+/* ESPN's public scoreboards need no key and carry real scores. TheSportsDB is the
+   second source, the built-in card is the last resort so the screen is never empty. */
+const ESPN_LEAGUES = [
+  ["eng.1", "Premier League", "England"],
+  ["esp.1", "La Liga", "Spain"],
+  ["ita.1", "Serie A", "Italy"],
+  ["ger.1", "Bundesliga", "Germany"],
+  ["fra.1", "Ligue 1", "France"],
+  ["uefa.champions", "Champions League", "Europe"],
+  ["uefa.europa", "Europa League", "Europe"],
+  ["eng.2", "Championship", "England"],
+  ["ned.1", "Eredivisie", "Netherlands"],
+  ["por.1", "Primeira Liga", "Portugal"],
+];
+
+function kickLabel(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "--:--";
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })
+    .replace(" AM", " am").replace(" PM", " pm");
+}
+function dayLabel(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "numeric" });
+}
+
+async function fromEspn(day) {
+  const compact = day.replace(/-/g, "");
+  const calls = ESPN_LEAGUES.map(async ([slug, league, country]) => {
+    const res = await fetch(
+      `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${compact}`,
+      { cache: "no-store" });
+    if (!res.ok) throw new Error("espn " + res.status);
+    const data = await res.json();
+    return (data.events || []).map((e) => {
+      const comp = (e.competitions || [])[0] || {};
+      const teams = comp.competitors || [];
+      const home = teams.find((t) => t.homeAway === "home") || teams[0];
+      const away = teams.find((t) => t.homeAway === "away") || teams[1];
+      if (!home || !away) return null;
+      const st = (e.status && e.status.type) || {};
+      const started = st.state === "in" || st.state === "post";
+      return {
+        id: "espn-" + e.id,
+        league, country,
+        home: home.team.displayName,
+        away: away.team.displayName,
+        iso: e.date,
+        kick: kickLabel(e.date),
+        date: dayLabel(e.date),
+        status: st.state === "in" ? "Live" : st.state === "post" ? "Finished" : "Scheduled",
+        // only a finished match settles bets; a live score must not settle anything
+        homeScore: st.state === "post" && started ? Number(home.score) : null,
+        awayScore: st.state === "post" && started ? Number(away.score) : null,
+        liveScore: st.state === "in" ? `${home.score}-${away.score}` : "",
+      };
+    }).filter(Boolean);
+  });
+  const settled = await Promise.allSettled(calls);
+  const list = settled.filter((r) => r.status === "fulfilled").flatMap((r) => r.value);
+  if (!settled.some((r) => r.status === "fulfilled")) throw new Error("espn unreachable");
+  return list;
+}
+
+async function fromSportsDb(day) {
+  const res = await fetch(
+    `https://www.thesportsdb.com/api/v1/json/123/eventsday.php?d=${day}&s=Soccer`, { cache: "no-store" });
+  if (!res.ok) throw new Error("sportsdb " + res.status);
+  const data = await res.json();
+  return (data.events || []).slice(0, 40).map((e) => ({
+    id: "sdb-" + e.idEvent,
+    league: e.strLeague || "Football",
+    country: e.strCountry || "",
+    home: e.strHomeTeam, away: e.strAwayTeam,
+    kick: (e.strTime || "").slice(0, 5) || "--:--",
+    date: "",
+    status: e.strStatus || "Scheduled",
+    homeScore: /ft|finished/i.test(e.strStatus || "") && e.intHomeScore !== null ? Number(e.intHomeScore) : null,
+    awayScore: /ft|finished/i.test(e.strStatus || "") && e.intAwayScore !== null ? Number(e.intAwayScore) : null,
+    liveScore: "",
+  }));
+}
 
 function hashStr(s) {
   let h = 2166136261;
@@ -211,25 +296,24 @@ async function loadFixtures() {
   const cached = sessionStorage.getItem("pointbet.fixtures." + day);
   if (cached) { state.fixtures = JSON.parse(cached); return; }
   let list = [];
-  try {
-    const url = `https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=${day}&s=Soccer`;
-    const res = await fetch(url, { cache: "no-store" });
-    const data = await res.json();
-    const events = data.events || [];
-    list = events.slice(0, 40).map((e) => ({
-      league: e.strLeague || "Football",
-      home: e.strHomeTeam,
-      away: e.strAwayTeam,
-      kick: (e.strTime || "").slice(0, 5) || "--:--",
-      status: e.strStatus || "",
-      homeScore: e.intHomeScore === null ? null : Number(e.intHomeScore),
-      awayScore: e.intAwayScore === null ? null : Number(e.intAwayScore),
-      id: e.idEvent,
+  let source = "";
+  try { list = await fromEspn(day); source = "espn"; } catch { list = []; }
+  if (!list.length) {
+    try { list = await fromSportsDb(day); source = "sportsdb"; } catch { list = []; }
+  }
+  if (!list.length) {
+    source = "seed";
+    list = FALLBACK.map((f, i) => ({
+      ...f, id: "fallback-" + i, status: "Scheduled", date: dayLabel(new Date().toISOString()),
+      homeScore: null, awayScore: null, liveScore: "",
     }));
-  } catch { list = []; }
-  if (!list.length) list = FALLBACK.map((f, i) => ({ ...f, id: "fallback-" + i, status: "", homeScore: null, awayScore: null }));
+  }
+  list.sort((a, b) => String(a.iso || a.kick).localeCompare(String(b.iso || b.kick)));
   state.fixtures = list;
-  sessionStorage.setItem("pointbet.fixtures." + day, JSON.stringify(list));
+  state.fixtureSource = source;
+  // a feed that returned something is cached for the session; the seed card is not,
+  // so a flaky connection retries on the next open instead of sticking with it
+  if (source !== "seed") sessionStorage.setItem("pointbet.fixtures." + day, JSON.stringify(list));
 }
 
 /* ------------------------------------------------------------- bet slip */
@@ -458,8 +542,7 @@ function sportsView() {
 }
 
 function liveView() {
-  const live = state.fixtures.filter((f) =>
-    (f.homeScore !== null && f.homeScore !== undefined) || /live|1h|2h|ht|half/i.test(f.status || ""));
+  const live = state.fixtures.filter((f) => f.liveScore || /^live$/i.test(f.status || ""));
   if (!live.length) {
     return `<div class="empty">No matches live right now.
       <div class="small muted" style="margin-top:6px">Today's fixtures are under SPORTS.</div></div>`;
@@ -473,8 +556,9 @@ function matchCard(f) {
   const has = f.homeScore !== null && f.homeScore !== undefined;
   const key = (pick, market) => `${f.id}|${market}|${pick}`;
   const on = (pick, market) => state.slip.some((s) => s.key === key(pick, market));
+  const closed = has || /finished|live/i.test(f.status || "");
   const sel = (pick, market, price, label, flame) => `
-    <button class="odd ${on(pick, market) ? "on" : ""}"
+    <button class="odd ${on(pick, market) ? "on" : ""}" ${closed ? "disabled" : ""}
       data-sel='${JSON.stringify({ key: key(pick, market), fixtureId: f.id, home: f.home, away: f.away, market, pick, odds: price })}'>
       <span class="lbl">${label}${flame ? ' <span class="flame">&#128293;</span>' : ""}</span>
       <b>${price.toFixed(2)}</b>
@@ -498,10 +582,12 @@ function matchCard(f) {
     <div class="mcard">
       <div class="mcard-top">
         <div class="when"><span>${when}</span><span class="chart">&#128200;</span></div>
-        <div>${has ? `<span class="score">${f.homeScore}-${f.awayScore}</span>` : (f.status && /live/i.test(f.status) ? '<span class="live">LIVE</span>' : "")}</div>
+        <div>${has ? `<span class="score">FT ${f.homeScore}-${f.awayScore}</span>`
+          : f.liveScore ? `<span class="live">LIVE ${f.liveScore}</span>`
+          : (f.status && /live/i.test(f.status) ? '<span class="live">LIVE</span>' : "")}</div>
       </div>
       <div class="teams"><span>${f.home}</span><span>${f.away}</span></div>
-      <div class="crumb">Football / ${f.country || "England"} / ${f.league || "Today"}</div>
+      <div class="crumb">Football${f.country ? " / " + f.country : ""} / ${f.league || "Today"}</div>
       <div class="market">
         <div class="mhead">
           <div class="mname">1X2 <span>| Full Time</span>${info("Home win, draw or away win after 90 minutes.")}</div>
