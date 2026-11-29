@@ -1,9 +1,9 @@
 /* Offline shell for Wb.
    Network first, so an update reaches people on their next open instead of sitting
    behind an old cached copy. The cache is only the fallback when there is no signal. */
-const CACHE = "wb-shell-v3";
+const CACHE = "wb-e380dd6c";
 const SHELL = [
-  "./", "index.html", "styles.css", "app.js", "manifest.webmanifest",
+  "./", "index.html", "styles.css?v=b9bedb55", "app.js?v=9f7e8ae5", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "splash-bg.jpg", "splash-bg-small.jpg",
 ];
 
