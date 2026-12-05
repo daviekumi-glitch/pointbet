@@ -352,13 +352,15 @@ function oddsFor(f) {
   return { home: model.home, draw: model.draw, away: model.away, line: 2.5, over: model.over25, under: model.under25, real: false };
 }
 
-const FIXTURE_CACHE = "wb.fixtures.v2.";   // v2: older builds cached a seed list under another key
+const FIXTURE_CACHE = "wb.fixtures.v3.";   // v3: the fixture shape gained real prices, so v2 lists are stale
 const FIXTURE_TTL_MS = 10 * 60 * 1000;     // refetch after ten minutes so scores stay fresh
 function fixtureKey() { return FIXTURE_CACHE + todayKey(); }
 // drop any entry left behind by an earlier build
 (function dropOldFixtureCaches() {
   try {
-    Object.keys(sessionStorage).filter((k) => k.startsWith("pointbet.fixtures.")).forEach((k) => sessionStorage.removeItem(k));
+    Object.keys(sessionStorage)
+      .filter((k) => k.startsWith("pointbet.fixtures.") || (k.startsWith("wb.fixtures.") && !k.startsWith(FIXTURE_CACHE)))
+      .forEach((k) => sessionStorage.removeItem(k));
   } catch {}
 })();
 
