@@ -119,4 +119,19 @@ is(E.countdown(0), "00:00", "countdown never goes negative");
   ok("a very short favourite stays sensible in 1UP (" + heavy + ")");
 }
 
+
+/* ---- the goals total follows whatever line the market uses */
+{
+  const L = (m, pick) => ({ market: m, pick });
+  const F = (h, a) => ({ home: h, away: a, final: true });
+  is(E.legOutcome(L("Over/Under 2.5", "Over 2.5"), F(3, 1)), "won", "2.5 over wins at four goals");
+  is(E.legOutcome(L("Over/Under 2.5", "Under 2.5"), F(3, 1)), "lost", "2.5 under loses at four goals");
+  is(E.legOutcome(L("Over/Under 3.5", "Under 3.5"), F(2, 1)), "won", "3.5 under wins at three goals");
+  is(E.legOutcome(L("Over/Under 3.5", "Over 3.5"), F(3, 1)), "won", "3.5 over wins at four goals");
+  is(E.legOutcome(L("Over/Under 3.5", "Over 3.5"), F(2, 1)), "lost", "3.5 over loses at three goals");
+  is(E.legOutcome(L("Over/Under 1.5", "Under 1.5"), F(1, 0)), "won", "1.5 under wins at one goal");
+  is(E.legOutcome(L("Over/Under 3.5", "Over 3.5"), { home: 3, away: 1, final: false }), "pending", "a goals total waits for full time");
+  ok("the goals total settles on its own line (2.5, 3.5, 1.5), and only at full time");
+}
+
 console.log(`\nALL ${pass} ENGINE CHECKS PASSED`);

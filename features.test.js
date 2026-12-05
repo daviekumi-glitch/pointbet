@@ -27,6 +27,49 @@ const { JSDOM } = require("jsdom");
   if (!doc.querySelector(".odd")) fail("no odds rendered");
   if (!E) fail("the rules engine did not load");
 
+  /* ---- real bookmaker prices from the feed, not made up ones -------------- */
+  const dec = (a) => st("americanToDecimal(" + a + ")");
+  const cases = [[105, 2.05], [-155, 1.65], [235, 3.35], [-105, 1.95], [100, 2.0], [-200, 1.5]];
+  for (const [us, want] of cases) {
+    if (dec(us) !== want) fail(`American ${us} should be ${want} decimal, got ${dec(us)}`);
+  }
+  ok("American prices convert to decimal the way a bookmaker does");
+
+  const book = st(`bookFromEspn({ odds: [{ moneyline: { home: { close: { odds: 235 } }, away: { close: { odds: 105 } }, draw: { close: { odds: 285 } } },
+    total: { over: { close: { line: "o3.5", odds: 125 } }, under: { close: { line: "u3.5", odds: -155 } } } }] })`);
+  if (!book || book.home !== 3.35 || book.away !== 2.05 || book.draw !== 3.85) fail("real moneyline was not read: " + JSON.stringify(book));
+  if (!book.total || book.total.line !== 3.5 || book.total.over !== 2.25 || book.total.under !== 1.65) fail("real goals total was not read: " + JSON.stringify(book.total));
+  ok("real 1X2 and goals total prices are read from the feed (Chelsea v Liverpool 3.35 / 3.85 / 2.05, over 3.5 at 2.25)");
+  if (st("bookFromEspn({ odds: [] })") !== null) fail("a match with no prices should fall back to the model, not invent a book");
+  ok("a match with no prices falls back to the app's own model");
+
+  // a card carrying real prices shows them, and its goals market uses the real line.
+  // The cards are grouped by league, so find the fixture the first card belongs to.
+  const firstHome = doc.querySelector(".mcard .teams span").textContent.trim();
+  const bookId = st(`state.fixtures.find(f => f.home === ${JSON.stringify(firstHome)}).id`);
+  if (!bookId) fail("could not match the first card to a fixture: " + firstHome);
+  st(`(() => { const f = state.fixtures.find(x => x.id === ${JSON.stringify(bookId)});
+    f.book = { home: 3.35, draw: 3.85, away: 2.05, total: { line: 3.5, over: 2.25, under: 1.65 } }; })()`);
+  st("paintView()");
+  const cardText = doc.querySelector(".mcard").textContent.replace(/\s+/g, " ");
+  for (const want of ["3.85", "2.05", "Over / Under 3.5", "2.25", "1.65"]) {
+    if (!cardText.includes(want)) fail("the card does not show the real price " + want + ": " + cardText.slice(0, 220));
+  }
+  ok("the match card shows the real prices and the real goals line");
+  const overBtn = [...doc.querySelectorAll(".odd[data-sel]")].map((el) => JSON.parse(el.dataset.sel))
+    .find((p) => p.fixtureId === bookId && p.market === "Over/Under 3.5");
+  if (!overBtn) fail("no Over/Under 3.5 market on that card");
+  if (overBtn.odds !== 2.25) fail("the 3.5 over selection is priced " + overBtn.odds);
+  const overEl = [...doc.querySelectorAll(".odd[data-sel]")].find((el) => {
+    const d = JSON.parse(el.dataset.sel);
+    return d.fixtureId === bookId && d.market === "Over/Under 3.5";
+  });
+  ev(overEl);
+  if (st("state.slip[0].pick") !== "Over 3.5") fail("the pick did not carry its line: " + st("state.slip[0].pick"));
+  ev(doc.querySelector("#slipClear"));
+  st(`delete state.fixtures.find(x => x.id === ${JSON.stringify(bookId)}).book; paintView()`);
+  ok("picking a goals total carries its line into the slip");
+
   /* ---- the hourly reset countdown is on screen and ticking ------------------ */
   const clock = doc.querySelector("#resetClock");
   if (!clock) fail("no reset countdown on the page");

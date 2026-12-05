@@ -97,8 +97,12 @@
       const result = home > away ? "Home" : home === away ? "Draw" : "Away";
       return result === pick ? "won" : "lost";
     }
-    if (market === "Over/Under 2.5") {
-      return (home + away > 2.5 ? "Over 2.5" : "Under 2.5") === pick ? "won" : "lost";
+    // the goals total carries its own line, because real markets use 2.5 or 3.5 and others
+    const total = market.match(/^Over\s*\/\s*Under\s*(\d+(?:\.\d+)?)/);
+    if (total) {
+      const line = Number(total[1]);
+      const isOver = home + away > line;
+      return pick === (isOver ? "Over " + line : "Under " + line) ? "won" : "lost";
     }
     if (market === "Both Teams To Score") {
       const yes = home > 0 && away > 0;

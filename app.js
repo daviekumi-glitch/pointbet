@@ -254,6 +254,8 @@ async function fromEspn(day) {
         homeScore: st.state === "post" ? hs : null,
         awayScore: st.state === "post" ? as : null,
         liveScore: st.state === "in" ? `${hs}-${as}` : "",
+        // real prices when the feed has them, otherwise the app prices the match itself
+        book: bookFromEspn(comp),
       };
     }).filter(Boolean);
   });
@@ -303,6 +305,51 @@ function priceMatch(home, away) {
     over25: +(1.88 + (hashStr(home + away) % 12) / 100).toFixed(2),
     under25: +(1.88 + (hashStr(away + home) % 12) / 100).toFixed(2),
   };
+}
+
+/* ESPN carries real bookmaker prices for most matches (American moneyline plus a goals total).
+   Turning them into decimal odds makes every card a real market instead of a made up one. */
+function americanToDecimal(v) {
+  const n = Number(v);
+  if (!isFinite(n) || n === 0) return null;
+  const d = n > 0 ? 1 + n / 100 : 1 + 100 / Math.abs(n);
+  return d >= 1.01 ? +d.toFixed(2) : null;
+}
+function bookFromEspn(comp) {
+  const list = (comp.odds || []).filter((o) => o && o.moneyline);
+  const pick = list.find((o) => o.moneyline && o.moneyline.home && o.moneyline.home.close && o.moneyline.home.close.odds !== undefined)
+    || list.find((o) => o.moneyline && o.moneyline.home && o.moneyline.home.open);
+  if (!pick) return null;
+  const ml = pick.moneyline;
+  const side = (x) => americanToDecimal(x && x.close && x.close.odds !== undefined ? x.close.odds : x && x.open && x.open.odds);
+  const home = side(ml.home), away = side(ml.away), draw = side(ml.draw);
+  if (!home || !away || !draw) return null;
+  let total = null;
+  const t = pick.total;
+  if (t && t.over && t.under) {
+    const o = t.over.close && t.over.close.odds !== undefined ? t.over.close : t.over.open;
+    const u = t.under.close && t.under.close.odds !== undefined ? t.under.close : t.under.open;
+    const line = Number(String((o && o.line) || (u && u.line) || "").replace(/[ou]/i, ""));
+    const over = americanToDecimal(o && o.odds), under = americanToDecimal(u && u.odds);
+    if (isFinite(line) && line > 0 && over && under) total = { line, over, under };
+  }
+  return { home, draw, away, total };
+}
+
+// the odds for a fixture: the real bookmaker prices when available, the model otherwise
+function oddsFor(f) {
+  const model = priceMatch(f.home, f.away);
+  if (f && f.book) {
+    const b = f.book, t = b.total;
+    return {
+      home: b.home, draw: b.draw, away: b.away,
+      line: t ? t.line : 2.5,
+      over: t ? t.over : model.over25,
+      under: t ? t.under : model.under25,
+      real: true,
+    };
+  }
+  return { home: model.home, draw: model.draw, away: model.away, line: 2.5, over: model.over25, under: model.under25, real: false };
 }
 
 const FIXTURE_CACHE = "wb.fixtures.v2.";   // v2: older builds cached a seed list under another key
@@ -459,14 +506,14 @@ const isClosed = (f) => !!f && (f.final || /live|finished/i.test(f.status || "")
 /* odds can move between picking a selection and placing the bet. betPawa asks whether to accept. */
 function freshOdds(leg) {
   const f = state.fixtures.find((x) => x.id === leg.fixtureId); if (!f) return leg.odds;
-  const o = priceMatch(f.home, f.away);
+  const o = oddsFor(f);
   const full = leg.pick === "Home" ? o.home : leg.pick === "Draw" ? o.draw : leg.pick === "Away" ? o.away : null;
   if (leg.market === "1X2") return full;
   if (leg.market === "1X2 1UP" || leg.market === "1X2 2UP") {
     if (leg.pick === "Draw") return o.draw;
     return WbEngine.earlyOdds(full, leg.market.endsWith("1UP") ? "1UP" : "2UP");
   }
-  if (leg.market === "Over/Under 2.5") return leg.pick === "Over 2.5" ? o.over25 : o.under25;
+  if (/^Over\/Under/.test(leg.market)) return /^Over/.test(leg.pick) ? o.over : o.under;
   return leg.odds;
 }
 
@@ -618,7 +665,7 @@ function liveView() {
 }
 
 function matchCard(f) {
-  const o = priceMatch(f.home, f.away);
+  const o = oddsFor(f);
   const has = f.homeScore !== null && f.homeScore !== undefined;
   const key = (pick, market) => `${f.id}|${market}|${pick}`;
   const on = (pick, market) => state.slip.some((s) => s.key === key(pick, market));
@@ -670,11 +717,11 @@ function matchCard(f) {
       ${state.showUp ? upRow("1X2 2UP", "Early payout: your team going 2 goals ahead wins the bet at once, even if the match turns around. Otherwise it follows the full time result.") : ""}
       <div class="market">
         <div class="mhead">
-          <div class="mname">Over / Under 2.5 <span>| Full Time</span>${info("Total goals in the match.")}</div>
+          <div class="mname">Over / Under ${o.line} <span>| Full Time</span>${info("Total goals in the match. Over wins if there are more than " + o.line + ".")}</div>
         </div>
         <div class="oddsrow">
-          ${sel("Over 2.5", "Over/Under 2.5", o.over25, "Over")}
-          ${sel("Under 2.5", "Over/Under 2.5", o.under25, "Under")}
+          ${sel("Over " + o.line, "Over/Under " + o.line, o.over, "Over")}
+          ${sel("Under " + o.line, "Over/Under " + o.line, o.under, "Under")}
         </div>
       </div>
     </div>`;
