@@ -180,3 +180,119 @@ main{padding:10px 12px 18px;max-width:720px;margin:0 auto}
 .splash-note{margin-top:14px;font-size:clamp(12px,3.6vw,15px);color:rgba(225,210,255,.82);letter-spacing:.2px}
 @keyframes splashPulse{0%,100%{opacity:1}50%{opacity:.72}}
 @media (prefers-reduced-motion:reduce){.splash-load{animation:none}.splash-bar i{transition:none}}
+
+/* ================= reset bar ================= */
+.resetbar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 14px;
+  background:#1a1233;border-bottom:1px solid var(--line);font-size:11px;color:#cfc7ee}
+.resetbar #resetClock{font-weight:800;color:#d9b8ff;letter-spacing:.3px}
+
+/* ================= casino lobby (betPawa layout) ================= */
+.cchips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 12px;scrollbar-width:none}
+.cchips::-webkit-scrollbar{display:none}
+.cchip{flex:0 0 auto;border:1.5px solid #3a2f63;background:#fff;color:#1c1530;border-radius:22px;
+  padding:9px 16px;font-size:14px;font-weight:600;white-space:nowrap}
+.cchip.icon{width:46px;padding:9px 0;text-align:center}
+.cchip.on{background:#e9ffd2;border-color:#7ed321;color:#173300}
+.csearch{width:100%;margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel);color:var(--text);font-size:15px}
+.csec{margin:18px 2px 10px;font-size:17px;font-weight:800;color:var(--text)}
+.cgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ctile{position:relative;border:0;padding:0;background:none;text-align:left;color:#fff;border-radius:12px;overflow:hidden}
+.cart{aspect-ratio:1/1;border-radius:12px;overflow:hidden;border:2px solid rgba(255,255,255,.08)}
+.cart svg{width:100%;height:100%;display:block}
+.cname{position:absolute;left:6px;right:6px;bottom:6px;font-size:12.5px;font-weight:800;line-height:1.1;
+  text-shadow:0 1px 6px rgba(0,0,0,.9)}
+.cbadge{position:absolute;left:6px;top:6px;padding:3px 8px;border-radius:12px;font-size:10.5px;font-weight:800;
+  background:#ff7a1a;color:#fff}
+.cbadge.excl{background:#7b3cff}
+.cbadge.new{background:#12b356}
+.cstar{position:absolute;right:5px;top:4px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+  background:rgba(255,255,255,.92);color:#8a8a99;font-size:17px;line-height:1}
+.cstar.on{color:#f5a300}
+.cempty{padding:40px 10px;text-align:center;color:var(--muted)}
+.cnote{margin:18px 4px 6px;font-size:11.5px;color:var(--muted);text-align:center}
+
+/* ================= game shell ================= */
+.gbar{display:flex;align-items:center;gap:10px;margin:-4px -2px 10px}
+.gback{width:38px;height:38px;border-radius:50%;border:0;background:#2a2340;color:#fff;font-size:16px}
+.gtitle{flex:1;font-size:18px;font-weight:800}
+.gbal{background:#16222f;border:1px solid var(--line);border-radius:20px;padding:7px 12px;font-weight:800;color:#7ed321}
+.gbal small{color:var(--muted);font-weight:600}
+.gbody{display:flex;flex-direction:column;gap:10px}
+.stakebox{display:flex;align-items:center;gap:8px;background:#0f1a24;border-radius:22px;padding:4px}
+.sbtn{width:36px;height:36px;border-radius:50%;border:0;background:#2a3542;color:#fff;font-size:20px;line-height:1}
+.sinp{flex:1;min-width:0;text-align:center;background:none;border:0;color:#fff;font-size:20px;font-weight:800;outline:none}
+.squick{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.squick button{border:0;border-radius:18px;background:#1b2530;color:#9fb1c4;padding:8px;font-size:14px;font-weight:700}
+.fairbox{font-size:11px;color:var(--muted);padding:6px 4px}
+
+/* ================= crash games (Aviator, JetX ...) ================= */
+.chist{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}
+.chist::-webkit-scrollbar{display:none}
+.hchip{flex:0 0 auto;font-size:13px;font-weight:800}
+.hchip.h1{color:#4aa3ff}.hchip.h2{color:#a64cff}.hchip.h3{color:#ff3fa4}
+.cstage{position:relative;border-radius:18px;overflow:hidden;border:1px solid #2b2b33;height:230px;
+  background:radial-gradient(ellipse at 50% 45%,#0f3b66 0%,#0a1624 45%,#06080d 100%)}
+.cstage::before{content:"";position:absolute;inset:0;opacity:.22;
+  background:repeating-conic-gradient(from 0deg at 0 100%,#fff 0 4deg,transparent 4deg 12deg)}
+.cstage canvas{position:absolute;inset:0;width:100%;height:100%}
+.cmult{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(46px,16vw,76px);font-weight:900;
+  color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.6);pointer-events:none}
+.cmult.mid{color:#d9b8ff}.cmult.big{color:#ff5db1}.cmult.gone{color:#ff3b5c}
+.cstat{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:13px;color:#cfd8e3;font-weight:600}
+.cstage.jetx{background:radial-gradient(ellipse at 50% 45%,#3a3200 0%,#14110a 50%,#050505 100%)}
+.cstage.airace{background:radial-gradient(ellipse at 50% 45%,#4a2208 0%,#1b0f08 50%,#070403 100%)}
+.cstage.navigator{background:radial-gradient(ellipse at 50% 45%,#2a2a33 0%,#14141a 50%,#06060a 100%)}
+.cstage.furyflight{background:radial-gradient(ellipse at 50% 45%,#5a3d12 0%,#241a0b 50%,#0a0704 100%)}
+.cbet{background:#1a1b20;border:1px solid #2b2d35;border-radius:18px;padding:10px 12px}
+.cbet-tabs{display:flex;justify-content:center;margin-bottom:8px}
+.cbet-tabs span{padding:6px 28px;border-radius:18px;color:#8b93a0;font-size:14px}
+.cbet-tabs .on{background:#2b2d35;color:#fff}
+.cbet-row{display:grid;grid-template-columns:1fr 1.15fr;gap:10px;align-items:stretch}
+.cbet-go{border:2px solid #7ed321;border-radius:16px;background:#2ea814;color:#fff;font-size:17px;font-weight:600;
+  line-height:1.2;padding:10px 6px;min-height:84px}
+.cbet-go b{font-size:20px}
+.cbet-go.cash{background:#f5a300;border-color:#ffd24d;color:#1b1200}
+.cbet-go.queued{background:#a8281c;border-color:#ff7a6a;font-size:14px}
+.cbet-auto{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:#9aa4b2}
+.catv{width:64px;background:#0f1a24;border:1px solid #2b2d35;border-radius:10px;color:#fff;padding:5px;text-align:center}
+
+/* ================= chicken route ================= */
+.clevels{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.clv{border:0;border-radius:14px;background:#1b2530;color:#9fb1c4;padding:9px 0;font-weight:800;font-size:13px}
+.clv.on{background:#ffb347;color:#2a1700}
+.clv:disabled{opacity:.5}
+.croad{position:relative;height:150px;border-radius:16px;overflow:hidden;
+  background:linear-gradient(#10456e,#0a2c48);border:1px solid #1f5b8a}
+.clanes{position:absolute;inset:0;display:flex}
+.lane{flex:1;border-right:2px dashed rgba(255,255,255,.18);display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;
+  font-size:11px;color:rgba(255,255,255,.7)}
+.lane.done{background:rgba(126,211,33,.22);color:#d6ffa8}
+.lane.next{background:rgba(255,179,71,.2);color:#fff}
+.cchicken{position:absolute;top:36px;font-size:46px;transition:left .35s ease;z-index:2}
+.cchicken.hit{filter:grayscale(1);transform:rotate(90deg)}
+.cinfo{text-align:center;font-size:14px;font-weight:700;color:#dfe7f0;padding:4px}
+.cactions{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}
+.cgo{border:2px solid #7ed321;border-radius:16px;background:#2ea814;color:#fff;font-size:16px;font-weight:700;
+  line-height:1.25;padding:12px 8px;min-height:64px}
+.cgo b{font-size:19px}
+.cgo.cash{background:#f5a300;border-color:#ffd24d;color:#1b1200}
+.cgo:disabled{opacity:.5}
+
+/* ================= wheel of luck ================= */
+.wwrap{position:relative;width:min(78vw,300px);margin:6px auto}
+.wsvg{width:100%;display:block;border-radius:50%;box-shadow:0 0 30px rgba(194,75,214,.45);will-change:transform}
+.wpin{position:absolute;left:50%;top:-14px;transform:translateX(-50%);font-size:28px;color:#ffd84d;z-index:3;
+  text-shadow:0 2px 8px rgba(0,0,0,.7)}
+
+/* ================= slots ================= */
+.slotbox{position:relative;border-radius:18px;padding:18px 10px;border:2px solid #ffd21a;
+  background:linear-gradient(#0e4a24,#082a15)}
+.slotbox.casinoisland{background:linear-gradient(#4a1208,#2a0a05)}
+.reels{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.reel{background:#fff;border-radius:12px;height:96px;display:grid;place-items:center;font-size:54px}
+.reel.spin{filter:blur(1.5px);transform:translateY(2px)}
+.slotline{position:absolute;left:8px;right:8px;top:50%;height:2px;background:rgba(229,23,63,.7)}
+.paytable{background:#16222f;border-radius:14px;padding:10px 14px;font-size:13px;color:#cfd8e3}
+.paytable summary{font-weight:800;cursor:pointer}
+.pt{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #243447}

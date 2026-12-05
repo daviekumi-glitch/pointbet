@@ -11,7 +11,7 @@
 <link rel="icon" href="favicon.png" />
 <link rel="apple-touch-icon" href="icon-180.png" />
 <title>Wb - Sports &amp; Casino</title>
-<link rel="stylesheet" href="styles.css?v=b9bedb55" />
+<link rel="stylesheet" href="styles.css?v=3e2426af" />
 </head>
 <body>
 <div id="splash" role="status" aria-live="polite">
@@ -37,6 +37,7 @@
       <span class="wplus" data-topup="1000" title="Add points">+</span>
     </button>
   </div>
+  <div class="resetbar"><span id="resetClock">Resets in 60:00</span><span>Play points, never money</span></div>
 </header>
 
 <nav class="subnav">
@@ -62,24 +63,31 @@
   <div class="sheet-head">
     <strong>Betslip <span id="slipCount" class="pill">0</span></strong>
     <div class="sheet-actions">
-      <button id="slipType" class="ghost">Singles</button>
       <button id="slipClear" class="ghost danger">Clear</button>
       <button id="slipClose" class="ghost">Close</button>
     </div>
   </div>
+  <div class="slip-tabs">
+    <button id="tabSingle" class="stab" data-slipmode="singles">Single</button>
+    <button id="tabMulti" class="stab" data-slipmode="multi">Multiple</button>
+  </div>
+  <div id="bonusHint" class="bonushint"></div>
   <div id="slipBody" class="sheet-body"></div>
   <div class="sheet-foot">
-    <label class="stake">
-      <span>Stake</span>
-      <input id="slipStake" type="number" inputmode="numeric" min="10" step="10" value="100" />
-    </label>
-    <div class="quick">
-      <button data-stake="50">50</button>
-      <button data-stake="100">100</button>
-      <button data-stake="500">500</button>
-      <button data-stake="1000">1k</button>
+    <div class="slip-row2">
+      <button id="bookingBtn" class="ghost">Booking code</button>
+      <label class="acc"><input id="acceptChanges" type="checkbox" checked> Accept odds changes</label>
     </div>
-    <div class="return">Potential return <strong id="slipReturn">0</strong> pts</div>
+    <div class="stakebox">
+      <button class="sbtn" data-slipstep="-1" aria-label="Lower stake">&minus;</button>
+      <input id="slipStake" class="sinp" type="number" inputmode="decimal" min="1" step="1" value="10" />
+      <button class="sbtn" data-slipstep="1" aria-label="Raise stake">+</button>
+    </div>
+    <div class="squick">
+      <button data-stake="32">32</button><button data-stake="80">80</button>
+      <button data-stake="160">160</button><button data-stake="400">400</button>
+    </div>
+    <div class="slipsum" id="slipSum"></div>
     <button id="slipPlace" class="primary">Place bet</button>
   </div>
 </div>
@@ -99,7 +107,12 @@
 </div>
 
 <div class="toast" id="toast" hidden></div>
-<script src="app.js?v=79384356"></script>
+<script src="engine.js?v=70c04188"></script>
+<script src="leads.js?v=09b9d3a4"></script>
+<script src="casino.js?v=cd64fc23"></script>
+<script src="casino-ui.js?v=2bbd89b4"></script>
+<script src="casino-games.js?v=2a912b73"></script>
+<script src="app.js?v=36fc214a"></script>
 <script>
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     window.addEventListener("load", () => {

@@ -77,15 +77,20 @@ const path = require("path");
 
   const stake = doc.querySelector("#slipStake");
   stake.value = "100";
-  stake.dispatchEvent(new window.Event("change", { bubbles: true }));
-  const potential = Number(doc.querySelector("#slipReturn").textContent.replace(/,/g, ""));
-  if (!(potential > 100)) fail("potential return not computed");
-  ok("stake and potential return compute");
+  stake.dispatchEvent(new window.Event("input", { bubbles: true }));
+  const sum = doc.querySelector("#slipSum").textContent;
+  for (const needle of ["Odds", "Total stake", "Potential winnings", "Withholding tax (15%)", "Payout"]) {
+    if (!sum.includes(needle)) fail("betslip summary is missing '" + needle + "': " + sum);
+  }
+  ok("betslip shows odds, stake, potential winnings, 15% tax and payout");
+  const payoutNum = Number(doc.querySelector("#slipSum .total b").textContent.replace(/,/g, ""));
+  if (!(payoutNum > 100)) fail("payout should exceed the stake for a winning single, got " + payoutNum);
+  ok("payout is computed from the stake (" + payoutNum + " on a 100 stake)");
 
   doc.querySelector("#slipPlace").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 200));
   const balanceAfter = Number(doc.querySelector("#balanceValue").textContent.replace(/,/g, ""));
-  if (balanceAfter !== balanceBefore - 100) fail(`balance did not fall by the stake (${balanceBefore} -> ${balanceAfter})`);
+  if (balanceAfter !== Math.floor(balanceBefore - 100)) fail(`balance did not fall by the stake (${balanceBefore} -> ${balanceAfter})`);
   ok("placing a bet deducts the stake from the balance");
 
   doc.querySelector('[data-tab="bets"]').dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
@@ -97,16 +102,16 @@ const path = require("path");
   ok("wallet shows the points-only notice");
 
   doc.querySelector('[data-tab="casino"]').dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
-  doc.querySelector('[data-game="dice"]').dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
-  if (!doc.querySelector("#dicePlay")) fail("dice game did not open");
-  ok("casino dice opens");
-
-  const before = Number(doc.querySelector("#balanceValue").textContent.replace(/,/g, ""));
-  doc.querySelector("#dicePlay").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
-  await new Promise((r) => setTimeout(r, 600));
-  const after = Number(doc.querySelector("#balanceValue").textContent.replace(/,/g, ""));
-  if (after === before) fail("dice round did not change the balance");
-  ok(`dice round settled (${before} -> ${after})`);
+  const tiles = doc.querySelectorAll(".ctile");
+  if (tiles.length < 9) fail("casino lobby should list 9 games, saw " + tiles.length);
+  ok("casino lobby lists " + tiles.length + " game tiles");
+  const names = [...tiles].map((t) => t.querySelector(".cname").textContent);
+  for (const n of ["Aviator", "JetX", "Air Ace", "Navigator", "Fury Flight", "Chicken Route", "Multi Hot 5", "Casino Island"]) {
+    if (!names.some((x) => x.includes(n))) fail("lobby is missing " + n);
+  }
+  ok("lobby has Aviator, JetX, Air Ace, Navigator, Fury Flight, Chicken Route and the slots");
+  if (!doc.querySelector(".cchips .cchip")) fail("category chips missing");
+  ok("category chips show");
 
   console.log("ALL CHECKS PASSED");
   process.exit(0);

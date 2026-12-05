@@ -3,8 +3,8 @@
 "use strict";
 
 const STORE_KEY = "pointbet.v1";
-const START_BALANCE = 5000;
-const MIN_STAKE = 10;
+const START_BALANCE = (window.WbEngine ? WbEngine.RULES.START_POINTS : 1000);
+const MIN_STAKE = 1;
 
 const state = {
   balance: START_BALANCE,
@@ -31,8 +31,9 @@ const now = () => Date.now();
 
 /* ---------------------------------------------------------------- storage */
 function save() {
-  const { balance, ledger, bets, seed, nonce, limits } = state;
-  localStorage.setItem(STORE_KEY, JSON.stringify({ balance, ledger, bets, seed, nonce, limits }));
+  const { balance, ledger, bets, seed, nonce, limits, lastResetAt } = state;
+  const casino = window.WbCasinoUI ? WbCasinoUI.dump() : undefined;
+  localStorage.setItem(STORE_KEY, JSON.stringify({ balance, ledger, bets, seed, nonce, limits, lastResetAt, casinoUi: casino }));
 }
 function load() {
   let raw = null;
@@ -45,8 +46,11 @@ function load() {
       seed: raw.seed || "",
       nonce: Number(raw.nonce) || 0,
       limits: Object.assign({ dailyStake: 0, dailyCap: 0, selfExcludeUntil: 0 }, raw.limits || {}),
+      lastResetAt: Number(raw.lastResetAt) || 0,
     });
+    if (window.WbCasinoUI && raw.casinoUi) WbCasinoUI.load(raw.casinoUi);
   }
+  if (!state.lastResetAt) state.lastResetAt = now();
   if (!state.seed) state.seed = randomHex(32);
   if (!state.ledger.length) {
     state.ledger.push({ at: now(), type: "welcome", amount: START_BALANCE, note: "Welcome bonus" });
@@ -227,6 +231,12 @@ async function fromEspn(day) {
       if (!home || !away) return null;
       const st = (e.status && e.status.type) || {};
       const started = st.state === "in" || st.state === "post";
+      const goals = window.WbLeads ? WbLeads.goalsFromEspn(comp) : [];
+      const hs = Number(home.score) || 0, as = Number(away.score) || 0;
+      // only trust the timeline when it accounts for every goal; otherwise fall back to the score
+      const complete = started && goals.length === hs + as;
+      const leads = complete ? WbLeads.leadsFromGoals(goals, home.team.id, away.team.id)
+        : { maxHomeLead: Math.max(0, hs - as), maxAwayLead: Math.max(0, as - hs) };
       return {
         id: "espn-" + e.id,
         league, country,
@@ -236,10 +246,14 @@ async function fromEspn(day) {
         kick: kickLabel(e.date),
         date: dayLabel(e.date),
         status: st.state === "in" ? "Live" : st.state === "post" ? "Finished" : "Scheduled",
-        // only a finished match settles bets; a live score must not settle anything
-        homeScore: st.state === "post" && started ? Number(home.score) : null,
-        awayScore: st.state === "post" && started ? Number(away.score) : null,
-        liveScore: st.state === "in" ? `${home.score}-${away.score}` : "",
+        final: st.state === "post",
+        // the running score and biggest leads feed 1UP and 2UP, which can win before full time
+        liveHome: started ? hs : null, liveAway: started ? as : null,
+        maxHomeLead: started ? leads.maxHomeLead : 0, maxAwayLead: started ? leads.maxAwayLead : 0,
+        // only a finished match settles a normal bet
+        homeScore: st.state === "post" ? hs : null,
+        awayScore: st.state === "post" ? as : null,
+        liveScore: st.state === "in" ? `${hs}-${as}` : "",
       };
     }).filter(Boolean);
   });
@@ -334,22 +348,33 @@ async function loadFixtures() {
 
 /* ------------------------------------------------------------- bet slip */
 function toggleSelection(sel) {
+  // betPawa: one pick per market per match, so choosing another outcome replaces the first
+  const sameMarket = state.slip.findIndex((s) => s.fixtureId === sel.fixtureId && s.market === sel.market);
   const i = state.slip.findIndex((s) => s.key === sel.key);
-  if (i >= 0) state.slip.splice(i, 1); else state.slip.push(sel);
+  if (i >= 0) state.slip.splice(i, 1);
+  else {
+    if (sameMarket >= 0) state.slip.splice(sameMarket, 1);
+    if (state.slip.length >= WbEngine.RULES.MAX_LEGS) { toast("A betslip holds up to " + WbEngine.RULES.MAX_LEGS + " selections."); return; }
+    state.slip.push(sel);
+  }
   paintSlip();
   paintView();
 }
-function slipStakeTotal() {
-  const stake = Math.max(MIN_STAKE, Number(state.stake) || 0);
-  return state.slipType === "singles" ? stake * state.slip.length : stake;
+const stakeNow = () => Math.max(0, Number(state.stake) || 0);
+function slipPrice() {
+  return WbEngine.priceSlip(state.slip, stakeNow(), state.slipType);
 }
-function slipReturn() {
-  const stake = Math.max(MIN_STAKE, Number(state.stake) || 0);
-  if (!state.slip.length) return 0;
-  if (state.slipType === "singles") {
-    return state.slip.reduce((sum, s) => sum + stake * s.odds, 0);
-  }
-  return stake * state.slip.reduce((acc, s) => acc * s.odds, 1);
+function slipStakeTotal() {
+  return state.slipType === "singles" ? stakeNow() * state.slip.length : stakeNow();
+}
+function bonusHintText() {
+  const n = state.slip.length;
+  if (state.slipType !== "multi") return "";
+  const q = WbEngine.qualifyingLegs(state.slip);
+  const pct = WbEngine.bonusPercent(state.slip);
+  if (n < WbEngine.RULES.BONUS_MIN_LEGS) return `Add ${WbEngine.RULES.BONUS_MIN_LEGS - n} more selection${WbEngine.RULES.BONUS_MIN_LEGS - n === 1 ? "" : "s"} for a Win Bonus (${WbEngine.RULES.BONUS_MIN_ODDS.toFixed(2)} minimum odds each)`;
+  if (q < WbEngine.RULES.BONUS_MIN_LEGS) return `Only selections of ${WbEngine.RULES.BONUS_MIN_ODDS.toFixed(2)} or more count towards the Win Bonus (${q} so far, need ${WbEngine.RULES.BONUS_MIN_LEGS})`;
+  return `Win Bonus +${pct}% on your winnings (${q} qualifying selections)`;
 }
 function paintSlip() {
   const sheet = $("#betSlip");
@@ -357,14 +382,17 @@ function paintSlip() {
   sheet.hidden = !has;
   if (typeof paintBadge === "function") paintBadge();
   $("#slipCount").textContent = state.slip.length;
-  $("#slipType").textContent = state.slipType === "singles" ? "Singles" : "Accumulator";
-  $("#slipStake").value = state.stake;
-  $("#slipReturn").textContent = money(Math.floor(slipReturn()));
-  const body = $("#slipBody");
-  body.innerHTML = state.slip.map((s) => `
+  $("#tabSingle").classList.toggle("on", state.slipType === "singles");
+  $("#tabMulti").classList.toggle("on", state.slipType === "multi");
+  const stakeEl = $("#slipStake");
+  if (document.activeElement !== stakeEl) stakeEl.value = state.stake;
+  const hint = $("#bonusHint"); const ht = bonusHintText();
+  hint.textContent = ht; hint.hidden = !ht;
+  hint.className = "bonushint" + (WbEngine.bonusPercent(state.slip) > 0 && state.slipType === "multi" ? " on" : "");
+  $("#slipBody").innerHTML = state.slip.map((s) => `
     <div class="leg">
       <div>
-        <div>${s.pick} <span class="muted small">${s.market}</span></div>
+        <div><b>${s.pick}</b> <span class="muted small">${s.market}</span></div>
         <div class="muted small">${s.home} v ${s.away}</div>
       </div>
       <div style="text-align:right">
@@ -372,148 +400,170 @@ function paintSlip() {
         <div><button class="x" data-remove="${s.key}">remove</button></div>
       </div>
     </div>`).join("");
-  $("#slipPlace").disabled = !has || lockedOut();
+  const pr = slipPrice();
+  const multi = state.slipType === "multi";
+  const f2 = (n) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  $("#slipSum").innerHTML = has ? `
+    <div class="srow"><span>${multi ? "Total odds" : state.slip.length > 1 ? "Singles" : "Odds"}</span><b>${pr.odds ? f2(pr.odds) : state.slip.length + " bets"}</b></div>
+    <div class="srow"><span>Total stake</span><b>${f2(slipStakeTotal())}</b></div>
+    <div class="srow"><span>Potential winnings</span><b>${f2(pr.winnings)}</b></div>
+    ${pr.bonusPct ? `<div class="srow bonus"><span>Win Bonus (${pr.bonusPct}%)</span><b>+${f2(pr.bonus)}</b></div>` : ""}
+    <div class="srow"><span>Withholding tax (15%)</span><b>-${f2(pr.tax)}</b></div>
+    <div class="srow total"><span>Payout</span><b>${f2(pr.payout)}</b></div>` : "";
+  $("#slipPlace").disabled = !has || lockedOut() || !(stakeNow() >= WbEngine.RULES.MIN_STAKE);
+  $("#slipPlace").textContent = has ? `Place bet  ${f2(slipStakeTotal())}` : "Place bet";
+}
+
+/* A booking code is a short code that rebuilds a betslip, as on betPawa. Here the slip is
+   packed into the code itself, so it works on any phone with no server. */
+const BOOK_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+function encodeBooking(slip, mode) {
+  const items = slip.map((s) => [s.fixtureId, s.market, s.pick, s.odds, s.home, s.away]);
+  const json = JSON.stringify({ m: mode, i: items });
+  const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return "WB-" + b64;
+}
+function decodeBooking(code) {
+  try {
+    const raw = String(code || "").trim().replace(/^WB-/i, "");
+    const json = decodeURIComponent(escape(atob(raw.replace(/-/g, "+").replace(/_/g, "/"))));
+    const o = JSON.parse(json);
+    if (!o || !Array.isArray(o.i) || !o.i.length || o.i.length > WbEngine.RULES.MAX_LEGS) return null;
+    return { mode: o.m === "singles" ? "singles" : "multi", legs: o.i.map(([fixtureId, market, pick, odds, home, away]) => ({
+      key: `${fixtureId}|${market}|${pick}`, fixtureId, market, pick, odds: Number(odds), home, away })) };
+  } catch { return null; }
+}
+function bookingFlow() {
+  if (state.slip.length) {
+    const code = encodeBooking(state.slip, state.slipType);
+    try { navigator.clipboard && navigator.clipboard.writeText(code); } catch {}
+    const typed = prompt("Your booking code (copied). Share it, or paste a code below to load a betslip:", code);
+    if (typed && typed.trim() && typed.trim() !== code) loadBooking(typed);
+  } else {
+    const typed = prompt("Paste a booking code to load a betslip:");
+    if (typed && typed.trim()) loadBooking(typed);
+  }
+}
+function loadBooking(code) {
+  const b = decodeBooking(code);
+  if (!b) { toast("That booking code is not valid."); return false; }
+  const known = new Map(state.fixtures.map((f) => [f.id, f]));
+  const usable = b.legs.filter((l) => known.has(l.fixtureId) && !isClosed(known.get(l.fixtureId)));
+  if (!usable.length) { toast("None of those matches can take bets any more."); return false; }
+  state.slip = usable; state.slipType = b.mode; paintSlip(); paintView();
+  toast(usable.length < b.legs.length ? `Loaded ${usable.length} of ${b.legs.length} selections. The rest have started.` : "Betslip loaded.");
+  return true;
+}
+const isClosed = (f) => !!f && (f.final || /live|finished/i.test(f.status || "") || (f.homeScore !== null && f.homeScore !== undefined));
+
+/* odds can move between picking a selection and placing the bet. betPawa asks whether to accept. */
+function freshOdds(leg) {
+  const f = state.fixtures.find((x) => x.id === leg.fixtureId); if (!f) return leg.odds;
+  const o = priceMatch(f.home, f.away);
+  const full = leg.pick === "Home" ? o.home : leg.pick === "Draw" ? o.draw : leg.pick === "Away" ? o.away : null;
+  if (leg.market === "1X2") return full;
+  if (leg.market === "1X2 1UP" || leg.market === "1X2 2UP") {
+    if (leg.pick === "Draw") return o.draw;
+    return WbEngine.earlyOdds(full, leg.market.endsWith("1UP") ? "1UP" : "2UP");
+  }
+  if (leg.market === "Over/Under 2.5") return leg.pick === "Over 2.5" ? o.over25 : o.under25;
+  return leg.odds;
 }
 
 function placeBet() {
   if (lockedOut()) { toast("Betting is paused while your break is active."); return; }
-  const stake = Math.max(MIN_STAKE, Number(state.stake) || 0);
+  if (!state.slip.length) return;
+  const stake = stakeNow();
+  if (!(stake >= WbEngine.RULES.MIN_STAKE)) { toast("Minimum stake is " + WbEngine.RULES.MIN_STAKE + " point."); return; }
+  // matches that have started cannot take new bets
+  const started = state.slip.filter((s) => isClosed(state.fixtures.find((f) => f.id === s.fixtureId)));
+  if (started.length) { toast(`${started[0].home} v ${started[0].away} has started. Remove it to continue.`); return; }
+  // odds changes: apply the new price, and if the player has not accepted changes, stop and show it
+  const changed = state.slip.filter((s) => Math.abs(freshOdds(s) - s.odds) >= 0.005);
+  if (changed.length) {
+    if (!$("#acceptChanges").checked) {
+      changed.forEach((s) => { s.odds = freshOdds(s); });
+      paintSlip(); toast("Odds changed. Check the new payout, then place your bet."); return;
+    }
+    changed.forEach((s) => { s.odds = freshOdds(s); });
+  }
   const total = slipStakeTotal();
-  if (total > state.balance) { toast("Not enough points. Top up in Wallet."); return; }
+  if (total > state.balance) { toast("Not enough points."); return; }
   if (state.limits.dailyCap && state.limits.dailyStake + total > state.limits.dailyCap) {
     toast("That would pass your daily stake limit."); return;
   }
-  const legs = state.slip.map((s) => ({ ...s, status: "open" }));
-  if (state.slipType === "singles") {
-    legs.forEach((leg) => {
-      state.bets.unshift({
-        id: randomHex(6), at: now(), type: "Single", stake, odds: leg.odds,
-        potential: +(stake * leg.odds).toFixed(2), status: "open", legs: [leg],
-      });
-    });
-  } else {
-    const odds = legs.reduce((acc, l) => acc * l.odds, 1);
-    state.bets.unshift({
-      id: randomHex(6), at: now(), type: legs.length > 1 ? `${legs.length}-fold` : "Single",
-      stake, odds: +odds.toFixed(2), potential: +(stake * odds).toFixed(2), status: "open", legs,
-    });
-  }
+  const mk = (legs, kind) => {
+    const pr = WbEngine.priceSlip(legs, stake, legs.length === 1 ? "singles" : "multi");
+    return { id: randomHex(6), at: now(), type: kind, stake, odds: pr.odds, potential: pr.payout, bonusPct: pr.bonusPct,
+      status: "open", legs: legs.map((l) => ({ ...l, status: "open" })), code: "" };
+  };
+  const placed = [];
+  if (state.slipType === "singles") state.slip.forEach((leg) => placed.push(mk([leg], "Single")));
+  else placed.push(mk(state.slip, state.slip.length > 1 ? `${state.slip.length}-fold` : "Single"));
+  placed.forEach((b) => state.bets.unshift(b));
   state.limits.dailyStake += total;
-  debit(total, "stake", state.slipType === "singles" ? `${state.slip.length} single(s)` : "Accumulator");
+  debit(total, "stake", state.slipType === "singles" ? `${state.slip.length} single bet(s)` : `${state.slip.length}-fold`);
   state.slip = [];
-  save();
-  paintSlip();
-  paintView();
-  toast("Bet placed. Good luck.");
+  save(); paintSlip(); paintView();
+  toast("Bet placed. Good luck!");
 }
 
 /* ------------------------------------------------------------ settlement */
 /* A bet settles when every leg has a final score. Results come from the same
    fixture feed the odds came from, so nothing is invented. */
+// what the engine needs to judge a leg: the score now, whether it is final, and the biggest leads
+function scoreFor(leg) {
+  const f = state.fixtures.find((x) => x.id === leg.fixtureId);
+  if (!f) return null;
+  const home = f.final ? f.homeScore : f.liveHome, away = f.final ? f.awayScore : f.liveAway;
+  if (home === null || home === undefined || away === null || away === undefined) return null;
+  return { home, away, final: !!f.final, maxHomeLead: f.maxHomeLead || 0, maxAwayLead: f.maxAwayLead || 0 };
+}
+function betOutcomes(bet) { return bet.legs.map((l) => WbEngine.legOutcome(l, scoreFor(l))); }
+
+/* A bet settles as soon as the rules can decide it: a losing leg ends a multi at once, and a
+   1UP or 2UP leg wins the moment the lead is reached, before full time. */
 function settleBets() {
   let changed = false;
   state.bets.forEach((bet) => {
     if (bet.status !== "open") return;
-    const outcomes = bet.legs.map((leg) => legOutcome(leg));
-    if (outcomes.some((o) => o === "pending")) return;
-    const won = outcomes.every((o) => o === "won");
-    const voided = outcomes.some((o) => o === "void");
-    if (voided && !outcomes.every((o) => o === "void")) {
-      bet.status = "void";
-      credit(bet.stake, "refund", "Void bet refund");
-    } else if (won) {
-      bet.status = "won";
-      credit(bet.potential, "win", `${bet.type} won`);
-    } else {
-      bet.status = "lost";
-    }
+    const res = WbEngine.settleBet(bet, scoreFor);
+    if (!res) return;
+    bet.status = res.status; bet.settledAt = now(); bet.payout = res.payout;
+    if (res.status === "won") credit(res.payout, "win", `${bet.type} won`);
+    else if (res.status === "void") credit(bet.stake, "refund", "Void bet refund");
     changed = true;
   });
-  if (changed) save();
-}
-function legOutcome(leg) {
-  const f = state.fixtures.find((x) => x.id === leg.fixtureId);
-  if (!f) return "pending";
-  if (f.homeScore === null || f.homeScore === undefined || f.awayScore === null || f.awayScore === undefined) {
-    return "pending";
-  }
-  const h = f.homeScore, a = f.awayScore;
-  if (leg.market === "1X2") {
-    const result = h > a ? "Home" : h === a ? "Draw" : "Away";
-    return result === leg.pick ? "won" : "lost";
-  }
-  if (leg.market === "1X2 1UP" || leg.market === "1X2 2UP") {
-    const want = leg.market === "1X2 1UP" ? 1 : 2;
-    const margin = leg.pick === "Home" ? h - a : a - h;
-    return margin === want ? "won" : "lost";
-  }
-  if (leg.market === "Over/Under 2.5") {
-    const over = h + a > 2.5;
-    const result = over ? "Over 2.5" : "Under 2.5";
-    return result === leg.pick ? "won" : "lost";
-  }
-  return "pending";
+  if (changed) { save(); paintBalance(); }
 }
 
-/* --------------------------------------------------------------- casino */
-async function casinoRound(game, stake, opts = {}) {
-  if (lockedOut()) { toast("Casino is paused while your break is active."); return null; }
-  stake = Math.max(MIN_STAKE, Number(stake) || 0);
-  if (stake > state.balance) { toast("Not enough points."); return null; }
-  if (state.limits.dailyCap && state.limits.dailyStake + stake > state.limits.dailyCap) {
-    toast("That would pass your daily stake limit."); return null;
-  }
-  state.nonce += 1;
-  const nonce = state.nonce;
-  const r = await fairNumber(state.seed, nonce);
-  debit(stake, "casino", `${game} stake`);
-  state.limits.dailyStake += stake;
-  save();
-  return { r, nonce };
+/* Cash out: take a share of the payout before the matches finish. Offered only while the bet is
+   open, nothing has lost and at least one leg is still undecided, and it moves with the legs. */
+function cashoutValue(bet) {
+  return WbEngine.cashoutOffer(bet, betOutcomes(bet), 8);
+}
+function doCashout(id) {
+  const bet = state.bets.find((b) => b.id === id);
+  if (!bet || bet.status !== "open") return;
+  const offer = cashoutValue(bet);
+  if (!(offer > 0)) { toast("Cash out is not available for this bet."); return; }
+  bet.status = "cashed"; bet.payout = offer; bet.settledAt = now();
+  credit(offer, "cashout", `${bet.type} cashed out`);
+  save(); paintView();
+  toast(`Cashed out ${money(offer)} points.`);
 }
 
-const GAMES = {
-  dice: {
-    title: "Dice",
-    edge: "2% house edge",
-    play(roll, stake, target, over) {
-      const win = over ? roll > target : roll < target;
-      const chance = over ? (100 - target) / 100 : target / 100;
-      const payout = +(stake * (0.98 / chance)).toFixed(2);
-      return { win, payout, detail: `Rolled ${roll.toFixed(2)}` };
-    },
-  },
-  wheel: {
-    title: "Wheel",
-    edge: "4% house edge",
-    play(roll, stake) {
-      const segments = [
-        { upTo: 0.5, mult: 0 }, { upTo: 0.7, mult: 1.2 }, { upTo: 0.85, mult: 1.6 },
-        { upTo: 0.95, mult: 2.5 }, { upTo: 0.99, mult: 5 }, { upTo: 1, mult: 12 },
-      ];
-      const seg = segments.find((s) => roll < s.upTo) || segments[segments.length - 1];
-      return { win: seg.mult > 0, payout: +(stake * seg.mult).toFixed(2), detail: `${seg.mult}x`, seg };
-    },
-  },
-  crash: {
-    title: "Crash",
-    edge: "3% house edge",
-    play(roll, stake) {
-      const crashAt = Math.max(1, +(0.97 / Math.max(0.01, 1 - roll)).toFixed(2));
-      return { crashAt, stake };
-    },
-  },
-};
-
-/* ----------------------------------------------------------------- views */
 function paintView() {
   const view = $("#view");
   if (state.tab === "football") view.innerHTML = sportsView();
   if (state.tab === "live") view.innerHTML = liveView();
   if (state.tab === "bets") view.innerHTML = betsView();
+  if (WbCasinoUI) WbCasinoUI.setActive(state.tab === "casino");
   if (state.tab === "casino") {
     view.innerHTML = casinoView();
-    if (state.casino.game) renderGameControls();
+    WbCasinoUI.render();
+  } else if (WbCasinoUI) {
+    WbCasinoUI.leave();          // leaving the casino tab folds any open game away cleanly
   }
   if (state.tab === "wallet") view.innerHTML = walletView();
   document.querySelectorAll(".tab,.subtab").forEach((t) =>
@@ -582,15 +632,16 @@ function matchCard(f) {
   const shortest = Math.min(o.home, o.draw, o.away);
   const info = (title) => `<span class="info" title="${title}">i</span>`;
   const when = `${f.kick}${f.date ? " " + f.date : ""}`;
-  const upRow = (market, mult, title) => `
+  const kind = (market) => (market.endsWith("1UP") ? "1UP" : "2UP");
+  const upRow = (market, title) => `
     <div class="market">
       <div class="mhead">
         <div class="mname">${market} <span>| Full Time</span>${info(title)}</div>
       </div>
       <div class="oddsrow">
-        ${sel("Home", market, +(o.home * mult).toFixed(2), "1")}
-        <div class="arrowbtn" style="flex:1;opacity:.3">&mdash;</div>
-        ${sel("Away", market, +(o.away * mult).toFixed(2), "2")}
+        ${sel("Home", market, WbEngine.earlyOdds(o.home, kind(market)), "1")}
+        ${sel("Draw", market, o.draw, "X")}
+        ${sel("Away", market, WbEngine.earlyOdds(o.away, kind(market)), "2")}
         <button class="arrowbtn" data-action="more">&#8250;</button>
       </div>
     </div>`;
@@ -615,8 +666,8 @@ function matchCard(f) {
           <button class="arrowbtn" data-action="more">&#8250;</button>
         </div>
       </div>
-      ${state.showUp ? upRow("1X2 1UP", 2.35, "Wins if the match is won by exactly one goal.") : ""}
-      ${state.showUp ? upRow("1X2 2UP", 5.2, "Wins if the match is won by exactly two goals.") : ""}
+      ${state.showUp ? upRow("1X2 1UP", "Early payout: your team going 1 goal ahead wins the bet at once, even if the match turns around. Otherwise it follows the full time result.") : ""}
+      ${state.showUp ? upRow("1X2 2UP", "Early payout: your team going 2 goals ahead wins the bet at once, even if the match turns around. Otherwise it follows the full time result.") : ""}
       <div class="market">
         <div class="mhead">
           <div class="mname">Over / Under 2.5 <span>| Full Time</span>${info("Total goals in the match.")}</div>
@@ -645,103 +696,51 @@ function betsView() {
 
 function betCard(b) {
   const when = new Date(b.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const outcomes = b.status === "open" ? betOutcomes(b) : b.legs.map((l) => l.status === "open" ? "pending" : l.status);
+  const f2 = (n) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const label = { open: "OPEN", won: "WON", lost: "LOST", void: "VOID", cashed: "CASHED OUT" }[b.status] || b.status.toUpperCase();
+  const cls = b.status === "open" ? "open" : (b.status === "won" || b.status === "cashed") ? "won" : "lost";
+  const live = (l) => {
+    const f = state.fixtures.find((x) => x.id === l.fixtureId);
+    if (!f) return "";
+    if (f.final) return `FT ${f.homeScore}-${f.awayScore}`;
+    if (f.liveScore) return `Live ${f.liveScore}`;
+    return f.kick || "";
+  };
+  const dot = (o) => o === "won" ? "&#10003;" : o === "lost" ? "&#10005;" : "&#8226;";
+  const offer = b.status === "open" ? cashoutValue(b) : 0;
+  const result = b.status === "won" ? `Paid ${f2(b.payout || b.potential)}` : b.status === "cashed" ? `Cashed out ${f2(b.payout)}`
+    : b.status === "void" ? `Stake returned ${f2(b.stake)}` : b.status === "lost" ? "No return" : `Payout if it wins ${f2(b.potential)}`;
   return `
-    <div class="card">
+    <div class="card betcard">
       <div class="row">
         <div><b>${b.type}</b> <span class="muted small">${when}</span></div>
-        <span class="badge ${b.status === "open" ? "open" : b.status === "won" ? "won" : "lost"}">${b.status.toUpperCase()}</span>
+        <span class="badge ${cls}">${label}</span>
       </div>
       <div style="margin:8px 0">
-        ${b.legs.map((l) => `
+        ${b.legs.map((l, i) => `
           <div class="leg">
-            <div>${l.pick} <span class="muted small">${l.market}</span>
-              <div class="muted small">${l.home} v ${l.away}</div></div>
+            <div class="ldot ${outcomes[i]}">${dot(outcomes[i])}</div>
+            <div style="flex:1;min-width:0">
+              <div><b>${l.pick}</b> <span class="muted small">${l.market}</span></div>
+              <div class="muted small">${l.home} v ${l.away} <span class="lscore">${live(l)}</span></div>
+            </div>
             <div style="text-align:right"><b style="color:var(--accent)">${l.odds.toFixed(2)}</b></div>
           </div>`).join("")}
       </div>
+      ${b.bonusPct ? `<div class="bonusline">Win Bonus +${b.bonusPct}% included</div>` : ""}
       <div class="row small muted">
-        <span>Stake <b style="color:var(--text)">${money(b.stake)}</b></span>
-        <span>Odds <b style="color:var(--text)">${b.odds.toFixed(2)}</b></span>
-        <span>Returns <b style="color:var(--accent)">${money(Math.floor(b.potential))}</b></span>
+        <span>Stake <b style="color:var(--text)">${f2(b.stake)}</b></span>
+        <span>Odds <b style="color:var(--text)">${f2(b.odds)}</b></span>
+        <span class="resline ${cls}">${result}</span>
       </div>
+      ${offer > 0 ? `<button class="cashbtn" data-cashout="${b.id}">Cash out <b>${f2(offer)}</b></button>` : ""}
+      ${b.status === "open" ? `<button class="ghost bkbtn" data-rebook="${b.id}">Booking code</button>` : ""}
     </div>`;
 }
 
 function casinoView() {
-  if (state.casino.game) return gameView(state.casino.game);
-  return `
-    <h1>Casino</h1>
-    <div class="muted small" style="margin-bottom:12px">Every round is provably fair: your seed, a counter, and a hash you can check.</div>
-    ${["dice", "wheel", "crash"].map((g) => `
-      <button class="game-card" data-game="${g}" style="width:100%;text-align:left">
-        <div><b>${GAMES[g].title}</b><div class="muted small">${GAMES[g].edge}</div></div>
-        <div class="muted">Play ›</div>
-      </button>`).join("")}
-    <div class="card">
-      <div class="row"><span class="muted small">Your seed</span><button class="ghost" id="newSeed">New seed</button></div>
-      <div class="seed" style="margin-top:6px">${state.seed}</div>
-      <div class="muted small" style="margin-top:8px">Rounds played: ${state.nonce}</div>
-    </div>
-  `;
-}
-
-function gameView(game) {
-  const g = GAMES[game];
-  return `
-    <div class="row" style="margin-bottom:10px">
-      <h1 style="margin:0">${g.title}</h1>
-      <button class="ghost" id="backCasino">‹ Lobby</button>
-    </div>
-    <div id="gameArea"></div>
-    <div class="card" style="margin-top:12px">
-      <label class="stake"><span>Stake</span>
-        <input id="gameStake" type="number" inputmode="numeric" min="10" step="10" value="100" /></label>
-      <div class="quick">
-        <button data-gstake="50">50</button><button data-gstake="100">100</button>
-        <button data-gstake="500">500</button><button data-gstake="1000">1k</button>
-      </div>
-      <div id="gameControls"></div>
-    </div>
-    <div class="card small muted">${g.edge}. Provably fair: result = SHA-256(seed:counter).</div>
-  `;
-}
-
-/* ------------------------------------------------------------- rendering */
-function renderGameControls() {
-  const game = state.casino.game;
-  const box = $("#gameControls");
-  if (!box) return;
-  if (game === "dice") {
-    box.innerHTML = `
-      <div class="dice" id="diceFace">—</div>
-      <input class="range" id="diceTarget" type="range" min="2" max="98" value="50" />
-      <div class="row small muted"><span>Roll under <b id="diceTargetLabel" style="color:var(--text)">50</b></span>
-        <span id="diceChance">50% chance</span></div>
-      <button class="primary" id="dicePlay" style="margin-top:10px">Roll</button>`;
-    $("#diceTarget").addEventListener("input", (e) => {
-      const v = Number(e.target.value);
-      $("#diceTargetLabel").textContent = v;
-      $("#diceChance").textContent = `${v}% chance`;
-    });
-    $("#dicePlay").addEventListener("click", playDice);
-  }
-  if (game === "wheel") {
-    box.innerHTML = `
-      <div class="wheel-wrap"><div class="wheel" id="wheel"></div><div class="wheel-pin"></div></div>
-      <div class="row small muted"><span id="wheelResult">Spin to play</span></div>
-      <button class="primary" id="wheelPlay" style="margin-top:10px">Spin</button>`;
-    $("#wheelPlay").addEventListener("click", playWheel);
-  }
-  if (game === "crash") {
-    box.innerHTML = `
-      <div class="crash" id="crashBox"><b id="crashMult">1.00x</b><span class="muted small" id="crashMsg">Place a stake and start</span></div>
-      <div class="row" style="margin-top:10px;gap:8px">
-        <button class="primary" id="crashStart">Start round</button>
-        <button class="primary" id="crashCash" style="background:var(--panel2);color:var(--text);border:1px solid var(--line)">Cash out</button>
-      </div>`;
-    $("#crashStart").addEventListener("click", startCrash);
-    $("#crashCash").addEventListener("click", cashOut);
-  }
+  return `<div id="casinoRoot"></div>`;
 }
 
 function walletView() {
@@ -785,89 +784,6 @@ function walletView() {
   `;
 }
 
-/* --------------------------------------------------------- casino actions */
-async function playDice() {
-  if (state.casino.busy) return;
-  const stake = Number($("#gameStake").value) || 0;
-  const target = Number($("#diceTarget").value) || 50;
-  const round = await casinoRound("Dice", stake);
-  if (!round) return;
-  const roll = +(round.r * 100).toFixed(2);
-  const out = GAMES.dice.play(roll, stake, target, false);
-  $("#diceFace").textContent = roll.toFixed(0);
-  if (out.win) credit(out.payout, "casino", `Dice won ${out.detail}`);
-  save();
-  toast(out.win ? `${out.detail} · won ${money(out.payout)} pts` : `${out.detail} · lost`);
-  paintBalance();
-}
-
-async function playWheel() {
-  if (state.casino.busy) return;
-  const stake = Number($("#gameStake").value) || 0;
-  const round = await casinoRound("Wheel", stake);
-  if (!round) return;
-  const out = GAMES.wheel.play(round.r, stake);
-  state.casino.busy = true;
-  const wheel = $("#wheel");
-  const mults = [0, 1.2, 1.6, 2.5, 5, 12];
-  const idx = mults.indexOf(out.seg.mult);
-  const targetDeg = 360 * 5 + (360 - idx * 60) - 30;
-  wheel.style.transform = `rotate(${targetDeg}deg)`;
-  $("#wheelResult").textContent = "Spinning...";
-  setTimeout(() => {
-    state.casino.busy = false;
-    $("#wheelResult").textContent = out.win ? `Landed ${out.detail} · won ${money(out.payout)} pts` : `Landed 0x · lost`;
-    if (out.win) credit(out.payout, "casino", `Wheel ${out.detail}`);
-    save();
-    paintBalance();
-  }, 3500);
-}
-
-let crashTimer = null;
-async function startCrash() {
-  if (state.casino.busy) return;
-  const stake = Number($("#gameStake").value) || 0;
-  const round = await casinoRound("Crash", stake);
-  if (!round) return;
-  const { crashAt } = GAMES.crash.play(round.r, stake);
-  state.casino.busy = true;
-  state.casino.crashAt = crashAt;
-  state.casino.crashStake = stake;
-  state.casino.cashoutAt = null;
-  $("#crashBox").classList.remove("bust");
-  $("#crashMsg").textContent = "Round live. Cash out before it bursts.";
-  const started = now();
-  clearInterval(crashTimer);
-  crashTimer = setInterval(() => {
-    const seconds = (now() - started) / 1000;
-    const mult = Math.pow(1.06, seconds * 2.2);
-    if (mult >= crashAt) {
-      clearInterval(crashTimer);
-      $("#crashMult").textContent = `${crashAt.toFixed(2)}x`;
-      $("#crashBox").classList.add("bust");
-      if (state.casino.cashoutAt) {
-        const payout = +(state.casino.crashStake * state.casino.cashoutAt).toFixed(2);
-        credit(payout, "casino", `Crash cashed out ${state.casino.cashoutAt.toFixed(2)}x`);
-        $("#crashMsg").textContent = `Busted at ${crashAt.toFixed(2)}x · you banked ${money(payout)} pts`;
-      } else {
-        $("#crashMsg").textContent = `Busted at ${crashAt.toFixed(2)}x · lost`;
-      }
-      state.casino.busy = false;
-      save();
-      paintBalance();
-      return;
-    }
-    $("#crashMult").textContent = `${mult.toFixed(2)}x`;
-  }, 80);
-}
-function cashOut() {
-  if (!state.casino.busy || state.casino.cashoutAt) return;
-  const text = $("#crashMult").textContent.replace("x", "");
-  state.casino.cashoutAt = Number(text) || 1;
-  $("#crashMsg").textContent = `Cashed out at ${state.casino.cashoutAt.toFixed(2)}x`;
-}
-
-/* ---------------------------------------------------------------- wiring */
 document.addEventListener("click", (e) => {
   const el = e.target.closest("button, [data-remove]");
   if (!el) return;
@@ -900,20 +816,21 @@ document.addEventListener("click", (e) => {
     state.slip = state.slip.filter((s) => s.key !== el.dataset.remove);
     paintSlip(); paintView(); return;
   }
-  if (el.id === "slipClose") { state.slip = []; paintSlip(); paintView(); return; }
+  if (el.id === "slipClose") { $("#betSlip").hidden = true; return; }
   if (el.id === "slipClear") { state.slip = []; paintSlip(); paintView(); return; }
-  if (el.id === "slipType") {
-    state.slipType = state.slipType === "singles" ? "multi" : "singles"; paintSlip(); return;
-  }
   if (el.id === "slipPlace") { placeBet(); return; }
+  if (el.dataset.slipmode) { state.slipType = el.dataset.slipmode; paintSlip(); return; }
+  if (el.dataset.slipstep) { state.stake = Math.max(1, (Number(state.stake) || 0) + Number(el.dataset.slipstep)); paintSlip(); return; }
+  if (el.id === "bookingBtn") { bookingFlow(); return; }
+  if (el.dataset.cashout) { doCashout(el.dataset.cashout); return; }
+  if (el.dataset.rebook) {
+    const b = state.bets.find((x) => x.id === el.dataset.rebook);
+    if (b) { const code = encodeBooking(b.legs, b.legs.length > 1 ? "multi" : "singles");
+      try { navigator.clipboard && navigator.clipboard.writeText(code); } catch {} prompt("Booking code for this bet (copied):", code); }
+    return;
+  }
   if (el.dataset.stake) { state.stake = Number(el.dataset.stake); paintSlip(); return; }
   if (el.dataset.bets) { state.betsFilter = el.dataset.bets; paintView(); return; }
-  if (el.dataset.game) { state.casino.game = el.dataset.game; paintView(); return; }
-  if (el.id === "backCasino") { state.casino.game = null; paintView(); return; }
-  if (el.dataset.gstake) { $("#gameStake").value = el.dataset.gstake; return; }
-  if (el.id === "newSeed") {
-    state.seed = randomHex(32); state.nonce = 0; save(); paintView(); toast("New seed. Past rounds still verify."); return;
-  }
   if (el.dataset.topup) {
     credit(Number(el.dataset.topup), "topup", "Points top-up");
     toast(`Added ${money(el.dataset.topup)} points`); paintView(); return;
@@ -958,12 +875,16 @@ document.addEventListener("input", (e) => {
   }
 });
 
+document.addEventListener("input", (e) => {
+  if (e.target.id === "slipStake") { state.stake = Number(e.target.value) || 0; paintSlip(); }
+});
 document.addEventListener("change", (e) => {
   if (e.target.id === "slipStake") { state.stake = Number(e.target.value) || MIN_STAKE; paintSlip(); }
   if (e.target.id === "capInput") {
     state.limits.dailyCap = Number(e.target.value) || 0; save(); toast("Daily cap saved");
   }
 });
+
 
 /* ------------------------------------------------------------------ boot */
 /* ---------------------------------------------------------- loading screen */
@@ -1004,7 +925,10 @@ async function boot() {
   try {
     splash.step(18, "Preparing everything for you...");
     load();
+    if (window.WbCasinoUI) WbCasinoUI.init(window.__wbHost);
+    applyHourlyReset(false);       // a player away for hours comes back to a fresh balance
     paintBalance();
+    paintResetClock();
     splash.step(38, "Getting today's matches...");
     await loadFixtures();
     splash.step(78, "Setting your odds...");
@@ -1020,3 +944,56 @@ async function boot() {
   }
 }
 boot();
+
+
+/* ----------------------------------------------------- hourly points reset
+   Points are play money that go back to the starting amount every hour, counted from the
+   player's first visit. Open bets are settled or cancelled first so nothing is lost silently:
+   a bet still waiting on a match keeps its stake out of the reset and stays open. */
+function applyHourlyReset(force) {
+  const r = WbEngine.resetState(now(), state.lastResetAt);
+  if (!r.due && !force) return false;
+  const openStake = state.bets.filter((b) => b.status === "open").reduce((a, b) => a + b.stake, 0);
+  state.balance = Math.max(0, WbEngine.RULES.START_POINTS - openStake);
+  state.lastResetAt = r.newLastResetAt || now();
+  state.limits.dailyStake = 0;
+  state.ledger.unshift({ at: now(), type: "reset", amount: state.balance, note: "Hourly points reset" });
+  state.ledger = state.ledger.slice(0, 300);
+  save(); paintBalance();
+  toast("Your points were reset to " + money(WbEngine.RULES.START_POINTS) + ".");
+  return true;
+}
+function paintResetClock() {
+  const el = document.getElementById("resetClock"); if (!el) return;
+  const r = WbEngine.resetState(now(), state.lastResetAt);
+  el.textContent = "Resets in " + WbEngine.countdown(r.remainingMs);
+  if (r.due) applyHourlyReset();
+}
+setInterval(paintResetClock, 1000);
+
+/* ------------------------------------------------- bridge for the casino screens */
+window.__wbHost = {
+  balance: () => state.balance,
+  debit: (a, t, n) => debit(a, t, n),
+  credit: (a, t, n) => credit(a, t, n),
+  paintBalance: () => paintBalance(),
+  toast: (m) => toast(m),
+  save: () => save(),
+  canStake(stake) {
+    if (lockedOut()) { toast("Casino is paused while your break is active."); return false; }
+    if (state.limits.dailyCap && state.limits.dailyStake + stake > state.limits.dailyCap) {
+      toast("That would pass your daily stake limit."); return false;
+    }
+    state.limits.dailyStake += stake; return true;
+  },
+  recordPlay(id) {
+    const r = WbCasinoUI.state.recent; const i = r.indexOf(id); if (i >= 0) r.splice(i, 1); r.unshift(id);
+  },
+  // a fair number from the player's seed and a counter that goes up every round
+  async fair(label) {
+    state.nonce += 1; const nonce = state.nonce;
+    const hex = await sha256(`${state.seed}:${nonce}:${label}`);
+    save();
+    return { r: parseInt(hex.slice(0, 13), 16) / 2 ** 52, nonce };
+  },
+};
