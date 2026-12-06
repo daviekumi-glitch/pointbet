@@ -31,8 +31,11 @@ const path = require("path");
 
 
   // --- layout: icon, sportsbook cards, purple bar, bottom nav
-  if (!doc.querySelector("img.brandlogo")) fail("Wb logo missing from the top bar");
-  ok("Wb logo is in the top bar");
+  if (!doc.querySelector("img.brandlogo")) fail("BetMalawi logo missing from the top bar");
+  ok("BetMalawi logo is in the top bar");
+  if (!/BetMalawi/.test(doc.title)) fail("the page title is not BetMalawi: " + doc.title);
+  if (!/BetMalawi/.test(doc.querySelector(".brand").getAttribute("aria-label") || "")) fail("the brand is not labelled BetMalawi");
+  ok("the page and the brand are named BetMalawi");
   if (!doc.querySelector(".mcard .teams")) fail("sportsbook match cards missing");
   ok("matches render as sportsbook cards");
   if (doc.querySelectorAll(".mcard .oddsrow").length < 1) fail("no odds rows on cards");

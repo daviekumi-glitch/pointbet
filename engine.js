@@ -1,4 +1,4 @@
-/* Wb betting rules, kept apart from the page so each one can be tested on its own.
+/* BetMalawi betting rules, kept apart from the page so each one can be tested on its own.
    Every rule here follows what betPawa Malawi publishes, with points instead of money. */
 "use strict";
 (function (root) {

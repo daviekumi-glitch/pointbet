@@ -1,4 +1,4 @@
-/* Wb casino rules, kept apart from the page so every game can be tested on its own.
+/* BetMalawi casino rules, kept apart from the page so every game can be tested on its own.
    Points only. Each round is decided by a fair number taken from a seed and a counter,
    so the outcome is fixed before play and can be checked afterwards.
    Nothing here touches money: stakes and wins are points. */

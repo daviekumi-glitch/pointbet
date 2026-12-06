@@ -25,7 +25,7 @@ shell += ['"%s?v=%s"' % (n, tag(n)) for n in scripts]
 shell += ['"manifest.webmanifest"', '"icon-192.png"', '"icon-512.png"', '"splash-bg.jpg"', '"splash-bg-small.jpg"']
 
 # one build id from everything, so any change makes a new cache
-parts = [tag("styles.css"), tag("index.html")] + [tag(n) for n in scripts]
+parts = [tag("styles.css"), tag("index.html"), tag("icon-512.png"), tag("splash-bg.jpg")] + [tag(n) for n in scripts]
 build = hashlib.md5("".join(parts).encode()).hexdigest()[:8]
 
 w = Path("sw.js"); t = w.read_text()

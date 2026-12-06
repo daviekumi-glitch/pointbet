@@ -1,8 +1,8 @@
-/* Wb - a points-only football and casino betting app.
+/* BetMalawi - a points-only football and casino betting app.
    Everything lives on the device: no server, no accounts, no real money. */
 "use strict";
 
-const STORE_KEY = "pointbet.v1";
+const STORE_KEY = "pointbet.v1";   // kept from the old name on purpose: changing it would wipe saved balances and bets
 const START_BALANCE = (window.WbEngine ? WbEngine.RULES.START_POINTS : 1000);
 const MIN_STAKE = 1;
 
@@ -364,11 +364,13 @@ function fixtureKey() { return FIXTURE_CACHE + todayKey(); }
   } catch {}
 })();
 
+const MIN_BOARD = 8;                      // fewer matches than this is not a usable board
+const LAST_GOOD_KEY = "wb.lastfixtures.v1";
 async function loadFixtures() {
   const day = todayKey();
   try {
     const cached = JSON.parse(sessionStorage.getItem(fixtureKey()) || "null");
-    if (cached && Date.now() - cached.at < FIXTURE_TTL_MS && cached.list && cached.list.length) {
+    if (cached && Date.now() - cached.at < FIXTURE_TTL_MS && cached.list && cached.list.length >= MIN_BOARD) {
       state.fixtures = cached.list; state.fixtureSource = cached.source; return;
     }
   } catch {}
@@ -378,21 +380,45 @@ async function loadFixtures() {
   if (!list.length) {
     try { list = await fromSportsDb(day); source = "sportsdb"; } catch { list = []; }
   }
+  // a thin feed is not a board: top it up with the bundled matches so the page is never nearly empty
+  if (list.length && list.length < MIN_BOARD) {
+    list = list.concat(seedFixtures(day, list.map((f) => f.id)));
+    source += "+seed";
+  }
   if (!list.length) {
-    source = "seed";
-    list = FALLBACK.map((f, i) => ({
-      ...f, id: "fallback-" + i, status: "Scheduled", date: dayLabel(new Date().toISOString()),
-      homeScore: null, awayScore: null, liveScore: "",
-    }));
+    const last = lastGoodFixtures();
+    if (last.length) { list = last; source = "cached"; }
+    else { list = seedFixtures(day, []); source = "seed"; }
   }
   list.sort((a, b) => String(a.iso || a.kick).localeCompare(String(b.iso || b.kick)));
   state.fixtures = list;
   state.fixtureSource = source;
-  // a feed that returned something is cached for the session; the seed card is not,
-  // so a flaky connection retries on the next open instead of sticking with it
-  if (source !== "seed") {
+  // a feed that returned something is cached for the session and kept as the last good board,
+  // so a blocked feed never leaves a phone with three matches or nothing at all
+  if (/espn|sportsdb/.test(source)) {
     try { sessionStorage.setItem(fixtureKey(), JSON.stringify({ at: Date.now(), source, list })); } catch {}
+    saveLastGoodFixtures(list, source);
   }
+}
+
+function seedFixtures(day, taken) {
+  const used = new Set(taken || []);
+  return FALLBACK.map((f, i) => ({ ...f, id: "fallback-" + i }))
+    .filter((f) => !used.has(f.id))
+    .map((f) => ({ ...f, status: "Scheduled", date: dayLabel(new Date().toISOString()),
+      homeScore: null, awayScore: null, liveScore: "", book: null, total: null }));
+}
+function saveLastGoodFixtures(list, source) {
+  try { localStorage.setItem(LAST_GOOD_KEY, JSON.stringify({ at: Date.now(), source, list: list.slice(0, 120) })); } catch {}
+}
+function lastGoodFixtures() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAST_GOOD_KEY) || "null");
+    if (!saved || !saved.list || !saved.list.length) return [];
+    // a board older than two days is not worth showing as today's matches
+    if (Date.now() - saved.at > 2 * 24 * 3600 * 1000) return [];
+    return saved.list;
+  } catch { return []; }
 }
 
 /* ------------------------------------------------------------- bet slip */

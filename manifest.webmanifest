@@ -1,7 +1,7 @@
 {
-  "name": "Wb",
-  "short_name": "Wb",
-  "description": "Football and casino games for play. Points only, no real money.",
+  "name": "BetMalawi - Sports & Casino",
+  "short_name": "BetMalawi",
+  "description": "BetMalawi: football betting and casino games for play. Points only, no real money.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

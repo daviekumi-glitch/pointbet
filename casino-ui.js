@@ -1,4 +1,4 @@
-/* Wb casino screens: the lobby in the betPawa layout, and the games themselves.
+/* BetMalawi casino screens: the lobby in the betPawa layout, and the games themselves.
    The rules live in casino.js and are tested there; this file only draws and wires them.
    Points only. The host page supplies: balance, debit, credit, fair(), toast, save, repaint. */
 "use strict";

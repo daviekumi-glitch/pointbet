@@ -1,12 +1,12 @@
-/* Offline shell for Wb.
+/* Offline shell for BetMalawi.
    Network first, so an update reaches people on their next open instead of sitting
    behind an old cached copy. The cache is only the fallback when there is no signal. */
-const CACHE = "wb-0e469eaf";
+const CACHE = "wb-1a09774d";
 const SHELL = [
   "./", "index.html", "styles.css?v=4cf3347c",
-  "engine.js?v=91b05971", "leads.js?v=09b9d3a4", "casino.js?v=cd64fc23",
-  "casino-ui.js?v=2bbd89b4", "casino-games.js?v=2a912b73", "onboarding.js?v=5525f408",
-  "app.js?v=94d1a49d", "manifest.webmanifest", "icon-192.png",
+  "engine.js?v=99bf3f84", "leads.js?v=09b9d3a4", "casino.js?v=60a5342d",
+  "casino-ui.js?v=a5c181cc", "casino-games.js?v=2a912b73", "onboarding.js?v=5525f408",
+  "app.js?v=18e0dd90", "manifest.webmanifest", "icon-192.png",
   "icon-512.png", "splash-bg.jpg", "splash-bg-small.jpg",
 ];
 
