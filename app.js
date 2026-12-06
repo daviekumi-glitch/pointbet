@@ -985,6 +985,8 @@ async function boot() {
     paintView();
     paintSlip();
     setInterval(() => { settleBets(); }, 60000);
+    // first open, or not yet verified: show the BetMalawi welcome, login and KYC flow
+    if (window.WbOnboarding) { WbOnboarding.init({ done: () => { paintView(); } }); WbOnboarding.start(); }
   } catch (err) {
     console.error("boot failed", err);
     try { paintView(); } catch {}

@@ -15,6 +15,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       w.__wbFastAnim = true;                                   // run animations in a blink
       w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: () => () => {}, set: () => true });
       w.localStorage.clear();
+      { const V = require("./_verified.js"); w.localStorage.setItem(V.KEY, V.VALUE); }
     },
   });
   const w = dom.window, d = w.document;

@@ -296,3 +296,61 @@ main{padding:10px 12px 18px;max-width:720px;margin:0 auto}
 .paytable{background:#16222f;border-radius:14px;padding:10px 14px;font-size:13px;color:#cfd8e3}
 .paytable summary{font-weight:800;cursor:pointer}
 .pt{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #243447}
+
+/* ================= BetMalawi onboarding (dark with mint green) ================= */
+#bmOnboard{position:fixed;inset:0;z-index:9000;background:#16181c;color:#fff;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#bmOnboard[hidden]{display:none}
+body.bm-open{overflow:hidden}
+.bm-screen{min-height:100%;max-width:460px;margin:0 auto;padding:56px 24px 28px;display:flex;flex-direction:column;position:relative}
+.bm-h1{font-size:34px;line-height:1.12;font-weight:800;margin:6px 0 10px;letter-spacing:-.4px}
+.bm-h1.center{text-align:center;font-size:30px}
+.bm-h2{font-size:19px;text-align:center;margin:22px 0 12px}
+.bm-sub{color:#cfd3d8;font-size:15px;margin:0 0 6px}
+.bm-sub.center{text-align:center}
+.bm-flag{width:54px;height:36px;border-radius:4px;vertical-align:middle;margin-left:8px;display:inline-block}
+.bm-art{flex:1;display:grid;place-items:center;min-height:200px;margin:8px 0}
+.bm-shield{width:min(62vw,250px)}
+.bm-btn{width:100%;border:0;border-radius:14px;padding:17px 14px;font-size:18px;font-weight:700;margin-top:14px;cursor:pointer}
+.bm-btn.primary{background:#4be37f;color:#10231a}
+.bm-btn.primary:active{background:#3cc96b}
+.bm-btn.ghost{background:transparent;color:#4be37f;border:2px solid #2f8f55}
+.bm-bottom{margin-top:auto}
+.bm-fine{color:#c4c8cd;font-size:13.5px;text-align:center;margin:16px 0 6px}
+.bm-fine.center{text-align:center;margin-top:22px}
+.bm-links{display:flex;justify-content:center;gap:26px;margin:2px 0 14px}
+.bm-links a,.bm-link{color:#4be37f;text-decoration:underline;font-weight:700}
+.bm-dots{display:flex;justify-content:center;gap:9px;margin-top:6px}
+.bm-dots i{width:9px;height:9px;border-radius:50%;background:#444a52}
+.bm-dots i.on{background:#4be37f}
+.bm-demo{text-align:center;color:#8d949c;font-size:12px;margin-top:12px}
+.bm-back{position:absolute;left:18px;top:18px;background:none;border:0;color:#4be37f;font-size:30px;line-height:1;padding:6px}
+.bm-phone{display:flex;gap:14px;align-items:center;background:#5c5560;border-radius:14px;padding:16px 18px;margin:70px 0 10px}
+.bm-flagbox .bm-flag{margin:0;width:50px;height:34px}
+.bm-phonebody{display:flex;flex-direction:column;gap:2px;flex:1}
+.bm-phonebody b{font-size:17px}
+.bm-cc{color:#4be37f;font-weight:700;font-size:17px}
+.bm-phonebody input{background:none;border:0;color:#fff;font-size:20px;outline:none;padding:2px 0;width:100%}
+.bm-note{text-align:center;color:#d0d4d8;font-size:15px;margin:14px 8px}
+.bm-err{color:#ff7b8a;font-size:14px;text-align:center;min-height:20px;margin:4px 0}
+.bm-step{align-self:center;border:1.5px solid #2f8f55;background:#1d3a2a;color:#e6fff0;border-radius:22px;padding:7px 18px;font-weight:700;font-size:15px;margin:2px 0 22px}
+.bm-boxes{display:flex;gap:10px;justify-content:center;margin:10px 0}
+.bm-box{width:48px;height:58px;border-radius:10px;border:2px solid #2f8f55;background:transparent;color:#fff;font-size:26px;font-weight:700;text-align:center;outline:none}
+.bm-box:focus{border-color:#4be37f;box-shadow:0 0 0 3px rgba(75,227,127,.25)}
+.bm-resend{background:none;border:0;color:#4be37f;text-decoration:underline;font-weight:700;font-size:inherit;padding:0}
+.bm-resend:disabled{color:#8d949c;text-decoration:none}
+.bm-democode{margin:22px auto 0;background:#1f2a24;border:1px dashed #2f8f55;border-radius:12px;padding:10px 18px;text-align:center;color:#cfe9da}
+.bm-democode b{font-size:22px;letter-spacing:4px;color:#4be37f;margin-left:6px}
+.bm-democode small{display:block;color:#8d949c;font-size:11.5px;margin-top:3px}
+.bm-field{display:block;margin:6px 0 10px}
+.bm-field span{display:block;font-size:13px;color:#c4c8cd;margin-bottom:5px}
+.bm-field input{width:100%;box-sizing:border-box;background:#22262b;border:1.5px solid #3a4047;border-radius:12px;color:#fff;font-size:17px;padding:13px;outline:none}
+.bm-field input:focus{border-color:#4be37f}
+.bm-drops{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.bm-drop{border:2px dashed #2f8f55;border-radius:14px;padding:18px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;min-height:130px;justify-content:center}
+.bm-drop.done{border-style:solid;background:#1d3a2a}
+.bm-ico{font-size:30px}
+.bm-drop b{font-size:14.5px}
+.bm-drop small{color:#b6bbc0;font-size:12.5px;word-break:break-all}
+.bm-lock{color:#aeb3b9;font-size:12.5px;text-align:center;margin:16px 6px 0}
+.bm-legal{color:#d8dbdf;font-size:15.5px;line-height:1.55;margin-top:24px}

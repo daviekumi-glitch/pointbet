@@ -7,6 +7,7 @@ const ok = (m) => console.log("PASS:", m);
 async function open(networkMode) {
   const dom = await JSDOM.fromURL(URL_, { runScripts: "dangerously", resources: "usable", pretendToBeVisual: true,
     beforeParse(w) {
+      { const V = require("./_verified.js"); w.localStorage.setItem(V.KEY, V.VALUE); }
       if (!w.crypto.getRandomValues) w.crypto.getRandomValues = (a) => { for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); return a; };
       if (networkMode === "dead") w.fetch = () => Promise.reject(new Error("no signal"));
       if (networkMode === "hang") w.fetch = () => new Promise(() => {});   // never answers

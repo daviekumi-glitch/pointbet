@@ -1,13 +1,13 @@
 /* Offline shell for Wb.
    Network first, so an update reaches people on their next open instead of sitting
    behind an old cached copy. The cache is only the fallback when there is no signal. */
-const CACHE = "wb-f1336988";
+const CACHE = "wb-0e469eaf";
 const SHELL = [
-  "./", "index.html", "styles.css?v=3e2426af",
+  "./", "index.html", "styles.css?v=4cf3347c",
   "engine.js?v=91b05971", "leads.js?v=09b9d3a4", "casino.js?v=cd64fc23",
-  "casino-ui.js?v=2bbd89b4", "casino-games.js?v=2a912b73", "app.js?v=880ad9ea",
-  "manifest.webmanifest", "icon-192.png", "icon-512.png",
-  "splash-bg.jpg", "splash-bg-small.jpg",
+  "casino-ui.js?v=2bbd89b4", "casino-games.js?v=2a912b73", "onboarding.js?v=5525f408",
+  "app.js?v=94d1a49d", "manifest.webmanifest", "icon-192.png",
+  "icon-512.png", "splash-bg.jpg", "splash-bg-small.jpg",
 ];
 
 self.addEventListener("install", (e) => {

@@ -2,6 +2,7 @@
 const { JSDOM } = require("jsdom");
 (async () => {
   const dom = await JSDOM.fromURL(process.env.WB_URL || "http://127.0.0.1:8123/index.html", {
+    beforeParse(w) { const V = require("./_verified.js"); w.localStorage.setItem(V.KEY, V.VALUE); },
     runScripts: "dangerously", resources: "usable", pretendToBeVisual: true,
   });
   const { window } = dom;

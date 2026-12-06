@@ -7,6 +7,7 @@ const ok = (m) => console.log("PASS:", m);
   const oldSeed = [{ league: "Premier League", home: "Arsenal", away: "Chelsea", kick: "17:30", id: "fallback-0", status: "", homeScore: null, awayScore: null }];
   const dom = await JSDOM.fromURL("http://127.0.0.1:8123/index.html", { runScripts: "dangerously", resources: "usable", pretendToBeVisual: true,
     beforeParse(w) {
+      { const V = require("./_verified.js"); w.localStorage.setItem(V.KEY, V.VALUE); }
       if (!w.crypto.getRandomValues) w.crypto.getRandomValues = (a) => { for (let i = 0; i < a.length; i++) a[i] = 1; return a; };
       // what the previous build left behind: a seed list, and a fixture list in an older shape
       w.sessionStorage.setItem("pointbet.fixtures." + today, JSON.stringify(oldSeed));

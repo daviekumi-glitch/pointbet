@@ -4,6 +4,7 @@ const path = require("path");
 
 (async () => {
   const dom = await JSDOM.fromURL(process.env.WB_URL || "http://127.0.0.1:8123/index.html", {
+    beforeParse(w) { const V = require("./_verified.js"); w.localStorage.setItem(V.KEY, V.VALUE); },
     runScripts: "dangerously",
     resources: "usable",
     pretendToBeVisual: true,
@@ -20,6 +21,11 @@ const path = require("path");
   const fail = (m) => { console.error("FAIL:", m); process.exit(1); };
   const ok = (m) => console.log("PASS:", m);
 
+  // a returning verified person must not be stuck behind the sign up flow
+  const cover = doc.getElementById("bmOnboard");
+  if (cover && !cover.hidden) fail("the sign up flow is covering the app for a verified person");
+  if (doc.body.classList.contains("bm-open")) fail("the page is still locked by the sign up flow");
+  ok("the app is not covered by the sign up flow");
   if (!doc.querySelector(".odd")) fail("no odds rendered");
   ok("fixtures and odds rendered");
 
