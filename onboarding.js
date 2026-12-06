@@ -1,6 +1,6 @@
-/* BetMalawi onboarding: welcome, phone login with a 6-digit code, and KYC with ID and selfie.
+/* BetMalawi onboarding: welcome, phone login with a 6-digit code, and KYC with a selfie.
    DEMO ONLY. No SMS is sent: the code is generated on the phone and shown on screen, and the
-   ID and selfie photos are kept on this device and never uploaded. Real SMS, real identity
+   The selfie is kept on this device and never uploaded. Real SMS and real identity
    checks and the Malawi Gaming Board's rules come later, with a company account.        */
 "use strict";
 (function (root) {
@@ -102,20 +102,17 @@
       <div class="bm-screen">
         <h1 class="bm-h1 center">Verify Your Account</h1>
         <p class="bm-step">Step 3 &middot; KYC Verification</p>
-        <label class="bm-field"><span>Full name (as on your ID)</span><input id="bmName" autocomplete="name" value="${esc(s.name || "")}"></label>
+        <label class="bm-field"><span>Full name</span><input id="bmName" autocomplete="name" value="${esc(s.name || "")}"></label>
         <label class="bm-field"><span>Date of birth</span><input id="bmDob" type="date" value="${esc(s.dob || "")}"></label>
-        <h2 class="bm-h2">Upload ID Document</h2>
+        <h2 class="bm-h2">Verify with a Selfie</h2>
         <div class="bm-drops">
-          <label class="bm-drop ${s.idName ? "done" : ""}"><span class="bm-ico">&#129706;</span><b>National ID / Passport</b>
-            <small>${s.idName ? esc(s.idName) : "Upload front of ID"}</small>
-            <input id="bmId" type="file" accept="image/*" hidden></label>
           <label class="bm-drop ${s.selfieName ? "done" : ""}"><span class="bm-ico">&#128247;</span><b>Selfie for Verification</b>
             <small>${s.selfieName ? esc(s.selfieName) : "Upload selfie photo"}</small>
             <input id="bmSelfie" type="file" accept="image/*" capture="user" hidden></label>
         </div>
         <p class="bm-err" id="bmErr" role="alert">${esc(s.err || "")}</p>
         <button class="bm-btn primary" data-bm="submit-kyc">Submit for Verification</button>
-        <p class="bm-lock">&#128274; Your photos stay on this phone in the demo. Real KYC is required by the Malawi Gaming Board before real money.</p>
+        <p class="bm-lock">&#128274; Your selfie stays on this phone in the demo. Real KYC is required by the Malawi Gaming Board before real money.</p>
       </div>`,
     legal: (s) => `
       <div class="bm-screen">
@@ -167,7 +164,7 @@
       ob.s.name = (document.getElementById("bmName") || {}).value || ob.s.name; ob.s.dob = (document.getElementById("bmDob") || {}).value || ob.s.dob;
       show("kyc");
     }); };
-    pick("bmId", "id"); pick("bmSelfie", "selfie");
+    pick("bmSelfie", "selfie");
   }
   function readerToDataUrl(file) {
     return new Promise((res) => {
@@ -220,12 +217,12 @@
       ob.s.name = name; ob.s.dob = dob;
       if (name.split(/\s+/).filter(Boolean).length < 2) return show("kyc", { err: "Enter your first and last name." }), true;
       if (!ageOk(dob)) return show("kyc", { err: "You must be 18 or older." }), true;
-      if (!ob.s.idFile || !ob.s.selfieFile) return show("kyc", { err: "Add both your ID and a selfie." }), true;
-      const [idUrl, selfieUrl] = await Promise.all([readerToDataUrl(ob.s.idFile).then((u) => shrink(u, 900)), readerToDataUrl(ob.s.selfieFile).then((u) => shrink(u, 600))]);
-      if (!idUrl || !selfieUrl) return show("kyc", { err: "We could not read one of the photos. Please choose them again." }), true;
+      if (!ob.s.selfieFile) return show("kyc", { err: "Add a selfie to verify your account." }), true;
+      const selfieUrl = await readerToDataUrl(ob.s.selfieFile).then((u) => shrink(u, 600));
+      if (!selfieUrl) return show("kyc", { err: "We could not read that photo. Please choose it again." }), true;
       ob.acct.name = name; ob.acct.dob = dob;
       // demo: accepted at once. A real service would review the photos.
-      ob.acct.kyc = { status: "verified", at: Date.now(), idPhoto: idUrl, selfie: selfieUrl, demo: true };
+      ob.acct.kyc = { status: "verified", at: Date.now(), selfie: selfieUrl, demo: true };
       persist(ob.acct); close(); return true;
     }
     return false;

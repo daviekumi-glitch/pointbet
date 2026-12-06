@@ -79,7 +79,7 @@ const mk = (w) => ({
   // the right code goes to KYC
   fill(code);
   t.click(t.d.querySelector('[data-bm="verify"]'));
-  if (!t.txt().includes("KYC Verification") || !t.txt().includes("Upload ID Document")) fail("right code did not reach KYC: " + t.txt().slice(0, 120));
+  if (!t.txt().includes("KYC Verification") || !t.txt().includes("Verify with a Selfie")) fail("right code did not reach KYC: " + t.txt().slice(0, 120));
   ok("the right code reaches Step 3, KYC Verification");
   const saved = JSON.parse(w.localStorage.getItem("betmalawi.account.v1"));
   if (saved.phone !== "991234567" || !saved.verified) fail("phone was not saved as verified");
@@ -96,21 +96,19 @@ const mk = (w) => ({
   ok("KYC refuses someone under 18");
   t.type(t.d.getElementById("bmDob"), "1995-06-15");
   t.click(t.d.querySelector('[data-bm="submit-kyc"]'));
-  if (!/both your ID and a selfie/.test(t.txt())) fail("missing photos were accepted");
-  ok("KYC refuses a missing ID or selfie");
+  if (!/Add a selfie to verify/.test(t.txt())) fail("a missing selfie was accepted");
+  ok("KYC refuses to finish without a selfie");
 
   // attach photos
   const F = (name, type, size) => new w.File([new Uint8Array(Math.min(size, 64))], name, { type });
   const attach = (id, f) => { const file = f;  const input = t.d.getElementById(id); Object.defineProperty(input, "files", { value: [file], configurable: true }); input.dispatchEvent(new w.Event("change", { bubbles: true })); };
-  attach("bmId", F("id-front.jpg", "image/jpeg", 400000));
-  if (!t.txt().includes("id-front.jpg")) fail("the ID photo name did not show");
   attach("bmSelfie", F("me.png", "image/png", 300000));
   if (!t.txt().includes("me.png")) fail("the selfie name did not show");
-  ok("both photos attach and show their names");
-  attach("bmId", F("scan.pdf", "application/pdf", 1000));
+  ok("the selfie attaches and shows its name");
+  attach("bmSelfie", F("scan.pdf", "application/pdf", 1000));
   if (!/JPG, PNG or WebP/.test(t.txt())) fail("a PDF was accepted as a photo");
-  ok("a PDF is refused as an ID photo");
-  attach("bmId", F("id-front.jpg", "image/jpeg", 400000));
+  ok("a PDF is refused as a selfie");
+  attach("bmSelfie", F("me.png", "image/png", 300000));
   t.type(t.d.getElementById("bmName"), "Charles Banda"); t.type(t.d.getElementById("bmDob"), "1995-06-15");
 
   t.click(t.d.querySelector('[data-bm="submit-kyc"]'));
@@ -118,8 +116,9 @@ const mk = (w) => ({
   if (!t.box().hidden) fail("the flow stayed open after a complete KYC: " + t.txt().slice(0, 140));
   ok("a complete KYC closes the flow and opens the app");
   const acct = JSON.parse(w.localStorage.getItem("betmalawi.account.v1"));
-  if (acct.kyc.status !== "verified" || acct.name !== "Charles Banda" || !acct.kyc.idPhoto || !acct.kyc.selfie) fail("account not saved properly: " + JSON.stringify(acct).slice(0, 200));
-  ok("name, date of birth and both photos are saved, KYC is marked verified");
+  if (acct.kyc.status !== "verified" || acct.name !== "Charles Banda" || !acct.kyc.selfie) fail("account not saved properly: " + JSON.stringify(acct).slice(0, 200));
+  if (acct.kyc.idPhoto) fail("an ID photo is still being saved");
+  ok("name, date of birth and the selfie are saved, KYC is marked verified, and no ID photo is kept");
   if (!t.d.querySelector(".odd")) fail("the app behind the flow did not load");
   ok("the matches are there behind the flow");
 
