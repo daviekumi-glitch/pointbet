@@ -1,0 +1,437 @@
+{
+  "updated": "2026-12-07",
+  "products": [
+    {
+      "id": "p01",
+      "name": "Lagos Linen Shirt",
+      "brand": "Kente & Co",
+      "cat": "Men",
+      "kind": "shirt",
+      "price": 28500,
+      "old": 0,
+      "rating": 4.6,
+      "tags": [
+        "new",
+        "latest"
+      ],
+      "art": {
+        "shape": "shirt",
+        "hue": 36
+      },
+      "photo": ""
+    },
+    {
+      "id": "p02",
+      "name": "Blantyre Classic Tee",
+      "brand": "Nyasa Basics",
+      "cat": "Men",
+      "kind": "tee",
+      "price": 9500,
+      "old": 0,
+      "rating": 4.3,
+      "tags": [
+        "cheap",
+        "latest"
+      ],
+      "art": {
+        "shape": "tee",
+        "hue": 22
+      },
+      "photo": ""
+    },
+    {
+      "id": "p03",
+      "name": "Zomba Slim Chinos",
+      "brand": "Mulanje Made",
+      "cat": "Men",
+      "kind": "trouser",
+      "price": 34000,
+      "old": 0,
+      "rating": 4.4,
+      "tags": [],
+      "art": {
+        "shape": "trouser",
+        "hue": 40
+      },
+      "photo": ""
+    },
+    {
+      "id": "p04",
+      "name": "Nkhotakota Wool Coat",
+      "brand": "Sable Row",
+      "cat": "Men",
+      "kind": "jacket",
+      "price": 189000,
+      "old": 0,
+      "rating": 4.9,
+      "tags": [
+        "expensive"
+      ],
+      "art": {
+        "shape": "jacket",
+        "hue": 28
+      },
+      "photo": ""
+    },
+    {
+      "id": "p05",
+      "name": "City Leather Sneakers",
+      "brand": "Mzimba Step",
+      "cat": "Shoes",
+      "kind": "shoe",
+      "price": 62000,
+      "old": 0,
+      "rating": 4.7,
+      "tags": [
+        "latest"
+      ],
+      "art": {
+        "shape": "shoe",
+        "hue": 32
+      },
+      "photo": ""
+    },
+    {
+      "id": "p06",
+      "name": "Market Day Sandals",
+      "brand": "Mzimba Step",
+      "cat": "Shoes",
+      "kind": "shoe",
+      "price": 12500,
+      "old": 0,
+      "rating": 4,
+      "tags": [
+        "cheap"
+      ],
+      "art": {
+        "shape": "shoe",
+        "hue": 32
+      },
+      "photo": ""
+    },
+    {
+      "id": "p07",
+      "name": "Silk Wrap Dress",
+      "brand": "Chichewa Atelier",
+      "cat": "Women",
+      "kind": "dress",
+      "price": 245000,
+      "old": 0,
+      "rating": 4.9,
+      "tags": [
+        "expensive",
+        "new"
+      ],
+      "art": {
+        "shape": "dress",
+        "hue": 46
+      },
+      "photo": ""
+    },
+    {
+      "id": "p08",
+      "name": "Sunrise Sundress",
+      "brand": "Chichewa Atelier",
+      "cat": "Women",
+      "kind": "dress",
+      "price": 42000,
+      "old": 0,
+      "rating": 4.5,
+      "tags": [
+        "latest"
+      ],
+      "art": {
+        "shape": "dress",
+        "hue": 46
+      },
+      "photo": ""
+    },
+    {
+      "id": "p09",
+      "name": "Everyday Cotton Tee",
+      "brand": "Nyasa Basics",
+      "cat": "Women",
+      "kind": "tee",
+      "price": 7500,
+      "old": 0,
+      "rating": 4.2,
+      "tags": [
+        "cheap"
+      ],
+      "art": {
+        "shape": "tee",
+        "hue": 22
+      },
+      "photo": ""
+    },
+    {
+      "id": "p10",
+      "name": "Tailored Wide Trousers",
+      "brand": "Mulanje Made",
+      "cat": "Women",
+      "kind": "trouser",
+      "price": 38000,
+      "old": 0,
+      "rating": 4.4,
+      "tags": [
+        "new"
+      ],
+      "art": {
+        "shape": "trouser",
+        "hue": 40
+      },
+      "photo": ""
+    },
+    {
+      "id": "p11",
+      "name": "Golden Hour Blazer",
+      "brand": "Sable Row",
+      "cat": "Women",
+      "kind": "jacket",
+      "price": 155000,
+      "old": 0,
+      "rating": 4.8,
+      "tags": [
+        "expensive"
+      ],
+      "art": {
+        "shape": "jacket",
+        "hue": 28
+      },
+      "photo": ""
+    },
+    {
+      "id": "p12",
+      "name": "Lake Shore Tote",
+      "brand": "Kente & Co",
+      "cat": "Women",
+      "kind": "bag",
+      "price": 56000,
+      "old": 0,
+      "rating": 4.6,
+      "tags": [
+        "latest"
+      ],
+      "art": {
+        "shape": "bag",
+        "hue": 44
+      },
+      "photo": ""
+    },
+    {
+      "id": "p13",
+      "name": "Kids Sunny Tee",
+      "brand": "Little Nyasa",
+      "cat": "Kids",
+      "kind": "tee",
+      "price": 5500,
+      "old": 0,
+      "rating": 4.1,
+      "tags": [
+        "cheap"
+      ],
+      "art": {
+        "shape": "tee",
+        "hue": 22
+      },
+      "photo": ""
+    },
+    {
+      "id": "p14",
+      "name": "Kids Play Shorts",
+      "brand": "Little Nyasa",
+      "cat": "Kids",
+      "kind": "trouser",
+      "price": 6800,
+      "old": 0,
+      "rating": 4,
+      "tags": [
+        "cheap",
+        "new"
+      ],
+      "art": {
+        "shape": "trouser",
+        "hue": 40
+      },
+      "photo": ""
+    },
+    {
+      "id": "p15",
+      "name": "Kids Rain Jacket",
+      "brand": "Little Nyasa",
+      "cat": "Kids",
+      "kind": "jacket",
+      "price": 19500,
+      "old": 0,
+      "rating": 4.5,
+      "tags": [
+        "latest"
+      ],
+      "art": {
+        "shape": "jacket",
+        "hue": 28
+      },
+      "photo": ""
+    },
+    {
+      "id": "p16",
+      "name": "School Day Shoes",
+      "brand": "Mzimba Step",
+      "cat": "Kids",
+      "kind": "shoe",
+      "price": 15000,
+      "old": 0,
+      "rating": 4.3,
+      "tags": [],
+      "art": {
+        "shape": "shoe",
+        "hue": 32
+      },
+      "photo": ""
+    },
+    {
+      "id": "p17",
+      "name": "Sun Hat",
+      "brand": "Kente & Co",
+      "cat": "Women",
+      "kind": "hat",
+      "price": 8500,
+      "old": 0,
+      "rating": 4.2,
+      "tags": [
+        "cheap"
+      ],
+      "art": {
+        "shape": "hat",
+        "hue": 18
+      },
+      "photo": ""
+    },
+    {
+      "id": "p18",
+      "name": "Formal Oxford Shirt",
+      "brand": "Sable Row",
+      "cat": "Men",
+      "kind": "shirt",
+      "price": 45000,
+      "old": 61000,
+      "rating": 4.6,
+      "tags": [
+        "sale"
+      ],
+      "art": {
+        "shape": "shirt",
+        "hue": 36
+      },
+      "photo": ""
+    },
+    {
+      "id": "p19",
+      "name": "Denim Jacket",
+      "brand": "Nyasa Basics",
+      "cat": "Men",
+      "kind": "jacket",
+      "price": 78000,
+      "old": 105500,
+      "rating": 4.7,
+      "tags": [
+        "sale",
+        "latest"
+      ],
+      "art": {
+        "shape": "jacket",
+        "hue": 28
+      },
+      "photo": ""
+    },
+    {
+      "id": "p20",
+      "name": "Running Trainers",
+      "brand": "Mzimba Step",
+      "cat": "Shoes",
+      "kind": "shoe",
+      "price": 95000,
+      "old": 0,
+      "rating": 4.8,
+      "tags": [
+        "expensive"
+      ],
+      "art": {
+        "shape": "shoe",
+        "hue": 32
+      },
+      "photo": ""
+    },
+    {
+      "id": "p21",
+      "name": "Evening Clutch",
+      "brand": "Chichewa Atelier",
+      "cat": "Women",
+      "kind": "bag",
+      "price": 135000,
+      "old": 0,
+      "rating": 4.8,
+      "tags": [
+        "expensive"
+      ],
+      "art": {
+        "shape": "bag",
+        "hue": 44
+      },
+      "photo": ""
+    },
+    {
+      "id": "p22",
+      "name": "Weekend Hoodie",
+      "brand": "Nyasa Basics",
+      "cat": "Men",
+      "kind": "jacket",
+      "price": 26500,
+      "old": 0,
+      "rating": 4.4,
+      "tags": [
+        "new"
+      ],
+      "art": {
+        "shape": "jacket",
+        "hue": 28
+      },
+      "photo": ""
+    },
+    {
+      "id": "p23",
+      "name": "Summer Sandals",
+      "brand": "Mzimba Step",
+      "cat": "Women",
+      "kind": "shoe",
+      "price": 17500,
+      "old": 0,
+      "rating": 4.1,
+      "tags": [],
+      "art": {
+        "shape": "shoe",
+        "hue": 32
+      },
+      "photo": ""
+    },
+    {
+      "id": "p24",
+      "name": "Baby Grow Set",
+      "brand": "Little Nyasa",
+      "cat": "Kids",
+      "kind": "tee",
+      "price": 4200,
+      "old": 0,
+      "rating": 4,
+      "tags": [
+        "cheap",
+        "new"
+      ],
+      "art": {
+        "shape": "tee",
+        "hue": 22
+      },
+      "photo": ""
+    }
+  ]
+}

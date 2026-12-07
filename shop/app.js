@@ -2,13 +2,13 @@
    everything saved on the phone so it works with no signal. */
 (function () {
   "use strict";
-  const C = window.CFA.catalog, A = window.CFA.assistant;
+  const C = window.CFA.catalog, A = window.CFA.assistant, X = window.CFAIntegrations;
   const KEY = "cfa.v1";
 
   const state = {
     user: null,            // { name, email, provider, premium, tier }
     bag: [],
-    screen: "auth",        // auth | signup | home | new | latest | cheap | expensive | assistant | premium | profile
+    screen: "auth",        // auth | signup | home | new | latest | cheap | expensive | assistant | premium | profile | feedback | setup
     authMode: "signin",
     cat: "All",
     q: "",
@@ -20,11 +20,11 @@
   };
 
   const $ = (s) => document.querySelector(s);
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ user: state.user, bag: state.bag, chat: state.chat })); } catch {} };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ user: state.user, bag: state.bag, chat: state.chat, feedback: state.feedback || [] })); } catch {} };
   const load = () => {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (raw) { state.user = raw.user || null; state.bag = raw.bag || []; state.chat = raw.chat || []; }
+      if (raw) { state.user = raw.user || null; state.bag = raw.bag || []; state.chat = raw.chat || []; state.feedback = raw.feedback || []; }
     } catch {}
     if (state.user) state.screen = "home";
   };
@@ -208,11 +208,68 @@
         <div><div class="nm">${esc(u.name)}</div>
         <span class="pl">${premium() ? "PREMIUM USER" : "FREE ACCOUNT"}</span></div></div>
       <div class="rows">
+        <button class="row" data-go="feedback"><span class="ic">&#128172;</span>Feedback<span class="ar">Tell us</span></button>
+        <button class="row" data-go="setup"><span class="ic">&#128295;</span>Developer Setup<span class="ar">&#8250;</span></button>
         <button class="row" data-go="premium"><span class="ic">&#128081;</span>Premium<span class="ar">${premium() ? "Active" : "30% off"}</span></button>
         ${rows.map(([ic, label]) => `<button class="row" data-info="${esc(label)}"><span class="ic">${ic}</span>${label}<span class="ar">&#8250;</span></button>`).join("")}
         <button class="row" data-do="signout"><span class="ic">&#128682;</span>Sign Out<span class="ar">&#8250;</span></button>
       </div>
       <p class="note" style="margin-top:14px">Bag: ${state.bag.length} item${state.bag.length === 1 ? "" : "s"}</p>
+    </div>${tabbar()}`;
+  }
+
+
+  /* --------------------------------------------------------- feedback */
+  function feedbackScreen() {
+    const s = X ? X.settings() : {};
+    const mail = s.feedbackEmail ? `<button class="btn ghost" data-do="feedback-mail">Send by email</button>` : "";
+    return `${topbar("Feedback")}<div class="view">
+      <h2 class="h2">Tell us what went wrong</h2>
+      <p class="note">Complaints, bugs, late deliveries, anything. Your message goes straight to the shop owner on WhatsApp${s.feedbackEmail ? " or email" : ""}.</p>
+      <label class="field"><span>Your message</span><textarea id="fbMsg" rows="6" placeholder="What happened? Include your order number if you have one."></textarea></label>
+      <label class="field"><span>Your name (optional)</span><input id="fbName" value="${esc((state.user && state.user.name) || "")}"></label>
+      <label class="field"><span>Phone or email so we can reply (optional)</span><input id="fbContact" value="${esc((state.user && state.user.email) || "")}"></label>
+      <p class="err">${esc(state.err || "")}</p>
+      <button class="btn primary" data-do="feedback-wa">Send on WhatsApp</button>
+      ${mail}
+      <p class="note" style="margin-top:12px">Kept on this phone too, so you can send it again if the message did not go through.</p>
+    </div>${tabbar()}`;
+  }
+
+  /* ------------------------------------------------------ developer setup */
+  function setupScreen() {
+    const s = X ? X.settings() : {};
+    const f = (label, id, val, hint, type) => `<label class="field"><span>${label}</span>
+      <input id="${id}" type="${type || "text"}" value="${esc(val || "")}" ${hint ? `placeholder="${esc(hint)}"` : ""}></label>`;
+    return `${topbar("Developer Setup")}<div class="view">
+      <h2 class="h2">Connect the real services</h2>
+      <p class="note">Paste your own keys here. They are kept on this phone only and never written into the app or the code.</p>
+
+      <h3 class="h3">Google sign in</h3>
+      ${f("Google client ID", "stGoogle", s.googleClientId, "1234-abc.apps.googleusercontent.com")}
+      <p class="note">Google Cloud Console, Credentials, OAuth client, Web application, and add https://daviekumi-glitch.github.io as an authorised origin.</p>
+
+      <h3 class="h3">AI assistant</h3>
+      <label class="field"><span>Provider</span>
+        <select id="stAiProvider">
+          <option value="gemini"${s.aiProvider === "gemini" ? " selected" : ""}>Google Gemini</option>
+          <option value="openai"${s.aiProvider === "openai" ? " selected" : ""}>OpenAI compatible</option>
+        </select></label>
+      ${f("AI key", "stAiKey", s.aiKey, "paste the key from Google AI Studio")}
+      ${f("Model", "stAiModel", s.aiModel, "gemini-2.0-flash")}
+
+      <h3 class="h3">Mobile money checkout</h3>
+      ${f("One month link", "stPayMonth", s.payLinkMonth, "https://...")}
+      ${f("One year link", "stPayYear", s.payLinkYear, "https://...")}
+      ${f("Forever link", "stPayForever", s.payLinkForever, "https://...")}
+      <p class="note">Any hosted checkout works: Airtel Money, TNM Mpamba, PayChangu or Flutterwave. Create one payment link per plan.</p>
+
+      <h3 class="h3">Where feedback goes</h3>
+      ${f("WhatsApp number", "stFbWa", s.feedbackWhatsApp, "265999228286")}
+      ${f("Email (optional)", "stFbEmail", s.feedbackEmail, "you@example.com", "email")}
+
+      <p class="err">${esc(state.err || "")}</p>
+      <button class="btn primary" data-do="save-setup">Save</button>
     </div>${tabbar()}`;
   }
 
@@ -265,6 +322,8 @@
     else if (state.screen === "assistant") html = assistantScreen();
     else if (state.screen === "premium") html = premiumScreen();
     else if (state.screen === "profile") html = profileScreen();
+    else if (state.screen === "feedback") html = feedbackScreen();
+    else if (state.screen === "setup") html = setupScreen();
     app.innerHTML = html + (state.sheet ? sheet() : "") + (state.bagOpen ? bagSheet() : "");
     const chat = $("#chat"); if (chat) chat.scrollTop = chat.scrollHeight;
   }
@@ -275,6 +334,18 @@
       provider: provider, premium: false, tier: "" };
     state.screen = "home"; state.err = ""; state.draft = { name: "", email: "", pass: "", pass2: "" };
     save(); render();
+  }
+
+  // Google really signs in when the owner has pasted a client ID; the others stay demo
+  function social(provider) {
+    if (provider !== "Google" || !X || !X.has(X.settings().googleClientId)) return signIn(provider);
+    state.err = "Opening Google..."; render();
+    X.googleSignIn(X.settings().googleClientId)
+      .then((who) => {
+        state.user = { name: who.name, email: who.email, picture: who.picture, provider: "Google", premium: false, tier: "" };
+        state.screen = "home"; state.err = ""; save(); render();
+      })
+      .catch((e) => { state.err = (e && e.message) || "Google sign in failed."; render(); });
   }
 
   function doSignup() {
@@ -292,15 +363,58 @@
   function ask(text) {
     const q = String(text || "").trim(); if (!q) return;
     state.chat.push({ who: "me", text: q });
-    state.chat.push({ who: "bot", text: A.answer(q, { premium: premium() }) });
-    state.chat = state.chat.slice(-40);
-    save(); render();
+    const local = () => A.answer(q, { premium: premium() });
+    if (!X || !X.has(X.settings().aiKey)) {
+      state.chat.push({ who: "bot", text: local() });
+      state.chat = state.chat.slice(-40); save(); return render();
+    }
+    state.chat.push({ who: "bot", text: "Thinking...", pending: true });
+    state.chat = state.chat.slice(-40); save(); render();
+    X.askAI(q, { list: C.LIST })
+      .then((answer) => { state.chat = state.chat.filter((m) => !m.pending); state.chat.push({ who: "bot", text: answer }); })
+      .catch((e) => { state.chat = state.chat.filter((m) => !m.pending);
+        state.chat.push({ who: "bot", text: local() });
+        state.err = "AI offline (" + ((e && e.message) || "error") + "). Answered from the shop instead."; })
+      .then(() => { state.chat = state.chat.slice(-40); save(); render(); });
   }
 
   function subscribe(tier) {
     if (!state.user) return;
+    const link = X ? X.openCheckout(tier) : "";
     state.user.premium = true; state.user.tier = tier || state.user.tier || "month";
+    state.err = link ? "Opening the checkout page. Premium turns on here once the payment is confirmed." : "";
     save(); render();
+  }
+
+  function fieldValue(id) { const el = document.getElementById(id); return el ? String(el.value || "") : ""; }
+
+  function sendFeedback(how) {
+    const msg = fieldValue("fbMsg").trim();
+    if (msg.length < 5) { state.err = "Please write your message first."; return render(); }
+    const extra = { name: fieldValue("fbName").trim(), contact: fieldValue("fbContact").trim() };
+    let link = "";
+    try { link = how === "mail" ? X.feedbackMailLink(msg, extra) : X.feedbackWhatsAppLink(msg, extra); } catch {}
+    if (!link) { state.err = "No address to send to yet. Ask the shop owner to add one in Setup."; return render(); }
+    try { window.open(link, "_blank", "noopener"); } catch {}
+    state.feedback = (state.feedback || []).concat([{ at: Date.now(), msg, extra }]).slice(-20);
+    state.err = "Thanks. Your message is ready in WhatsApp" + (how === "mail" ? "" : "") + " and kept on this phone.";
+    save(); render();
+  }
+
+  function saveSetup() {
+    X.saveSettings({
+      googleClientId: fieldValue("stGoogle").trim(),
+      aiProvider: (document.getElementById("stAiProvider") || {}).value || "gemini",
+      aiKey: fieldValue("stAiKey").trim(),
+      aiModel: fieldValue("stAiModel").trim() || "gemini-2.0-flash",
+      payLinkMonth: fieldValue("stPayMonth").trim(),
+      payLinkYear: fieldValue("stPayYear").trim(),
+      payLinkForever: fieldValue("stPayForever").trim(),
+      feedbackWhatsApp: fieldValue("stFbWa").trim(),
+      feedbackEmail: fieldValue("stFbEmail").trim(),
+    });
+    state.err = "Saved on this phone. Google, the assistant and checkout now use these.";
+    render();
   }
 
   /* ------------------------------------------------------------ events */
@@ -314,7 +428,10 @@
     if (el.dataset.cat) { state.cat = el.dataset.cat; return render(); }
     if (el.dataset.open) { state.sheet = C.LIST.find((i) => i.id === el.dataset.open); state.size = null; return render(); }
     if (el.dataset.auth) { state.screen = el.dataset.auth === "signup" ? "signup" : "auth"; state.err = ""; return render(); }
-    if (el.dataset.social) { return signIn(el.dataset.social); }
+    if (el.dataset.social) { return social(el.dataset.social); }
+    if (el.dataset.do === "feedback-wa") return sendFeedback("wa");
+    if (el.dataset.do === "feedback-mail") return sendFeedback("mail");
+    if (el.dataset.do === "save-setup") return saveSetup();
     if (el.dataset.bag) { state.bagOpen = true; return render(); }
     if (el.dataset.info) { return ask(el.dataset.info); }
     if (el.dataset.ask) { return ask(el.dataset.ask); }
@@ -356,7 +473,10 @@
     let p = 0;
     const tick = setInterval(() => { p = Math.min(100, p + 14); if (fill) fill.style.width = p + "%"; }, 90);
     load();
-    setTimeout(() => {
+    // the admin site publishes products.json; fall back to the built in stock if it cannot be reached
+    const productsReady = C.load ? C.load("products.json") : Promise.resolve({ ok: false });
+    setTimeout(async () => {
+      try { await productsReady; } catch {}
       clearInterval(tick);
       $("#splash").hidden = true;
       $("#app").hidden = false;

@@ -71,5 +71,24 @@
   }
 
   window.CFA = window.CFA || {};
-  window.CFA.catalog = { LIST, VIEWS, mwk, priceFor, search, CATS: ["All", "Men", "Women", "Kids", "Shoes"] };
+  // the shop owner edits products.json from the admin site; it replaces this built in list
+  // when it can be reached, and this list stays as the fallback when the phone is offline
+  function setList(items) {
+    if (!Array.isArray(items) || !items.length) return false;
+    LIST.length = 0;
+    items.forEach((i) => LIST.push(Object.assign({ tags: [] }, i)));
+    return true;
+  }
+  async function load(url) {
+    try {
+      const r = await fetch((url || "products.json") + "?v=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) return { ok: false, why: "http " + r.status };
+      const d = await r.json();
+      const items = Array.isArray(d) ? d : d.products;
+      const ok = setList(items);
+      return { ok, count: ok ? items.length : 0 };
+    } catch (e) { return { ok: false, why: String(e && e.message || e) }; }
+  }
+
+  window.CFA.catalog = { LIST, VIEWS, mwk, priceFor, search, setList, load, CATS: ["All", "Men", "Women", "Kids", "Shoes"] };
 })();
