@@ -30,7 +30,7 @@ h1,h2,h3,p{margin:0}
 #splash .sp-bar i{display:block;height:100%;width:0;background:#fff;transition:width .4s ease}
 
 /* ---------------------------------------------------------------- shell */
-#app{min-height:100vh;display:flex;flex-direction:column;padding-bottom:calc(70px + var(--safe))}
+#app{min-height:100vh;width:100%;max-width:720px;margin:0 auto;display:flex;flex-direction:column;padding-bottom:calc(70px + var(--safe))}
 .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;
   padding:12px 14px;background:linear-gradient(180deg,#ffd977,#f6a800)}
 .topbar .mark{width:34px;height:34px;flex:0 0 34px}
@@ -92,7 +92,7 @@ h1,h2,h3,p{margin:0}
 .chip.on{background:linear-gradient(180deg,var(--gold),var(--orange));color:#fff;border-color:transparent}
 
 /* ---------------------------------------------------------------- grid */
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}
 .card{background:#fff;border-radius:16px;overflow:hidden;border:1px solid var(--line);
   box-shadow:var(--shadow);display:flex;flex-direction:column}
 .card .pic{aspect-ratio:1/1;display:grid;place-items:center;position:relative}
@@ -161,7 +161,7 @@ h1,h2,h3,p{margin:0}
 .row .ar{margin-left:auto;color:#c3ad86}
 
 /* ---------------------------------------------------------------- tabbar */
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;max-width:720px;margin:0 auto;
   background:#fff;border-top:1px solid var(--line);padding-bottom:var(--safe)}
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 8px;
   font-size:10px;font-weight:700;color:#a08a63}
